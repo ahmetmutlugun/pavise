@@ -75,8 +75,8 @@ COPY rules/  /app/rules/
 COPY data/   /app/data/
 
 # Upload/temp directory — mount a volume here for large file support.
-# File logging is opt-in (PAVISE_LOG_DIR, set by docker-compose.yml); on
-# Railway stderr is already captured, so the image doesn't write log files.
+# File logging is opt-in (PAVISE_LOG_DIR). Railway captures stdout
+# (JSON lines), so the image doesn't write log files.
 RUN mkdir -p /app/uploads /app/logs
 ENV PAVISE_UPLOAD_DIR=/app/uploads
 ENV PAVISE_DIST_DIR=/app/web/dist

@@ -10,8 +10,8 @@ reverts them. Variables are `preserve()`, so values never enter the repo.
 Production (2026-10-29): 4 scans, 2 GiB uploads, 4 GiB extraction, `RAYON_NUM_THREADS=2` (48 host cores
 visible); 1 GB + 130 MB IPAs together peaked at 1.41 GB, idle ~175 MB. Cloudflare 413s requests > 100 MB.
 Railway injects `PORT`; the server reads it. The Dockerfile `HEALTHCHECK` is
-ignored there (docker-compose still uses it). Logs go to stderr only;
-`PAVISE_LOG_DIR` is set by `docker-compose.yml`, not the image.
+ignored there. Logs are JSON lines on stdout (stderr would show as errors); set
+`PAVISE_LOG_DIR` to also write plain-text files.
 
 Builds: BuildKit cache mounts keep Cargo's registry, `target/` and the npm
 cache between builds (ids embed the Railway service id; update the Dockerfile
