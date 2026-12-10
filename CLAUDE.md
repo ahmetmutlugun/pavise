@@ -20,6 +20,7 @@ Fast iOS IPA static security analyzer
 - **src/server/**: axum web server (`build_router`, handlers, proxy-aware rate limit, caps); `src/serve.rs` is startup only — see [server docs](docs/server.md)
 - **src/network/**: DNS + offline IP2Location GeoIP, OSV.dev CVE lookup, Firebase open-backend probes (--network flag)
 - **rules/**: YAML rule files, embedded at build time (`src/rules.rs`); `--rules DIR` replaces them
+- **docs/usage.md**: Full CLI, exit code, GitHub Action, Docker, and custom-rules reference (linked from `README.md`)
 
 ## Benchmarks
 

@@ -1,0 +1,245 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Pavise — Sub-second static security analysis for iOS IPA files">
+  <defs>
+    <style>
+      .hex {
+        font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .beam {
+        animation: sweep 7.0s linear infinite;
+        animation-delay: -2.2s;
+      }
+      .cg {
+        opacity: 0;
+        animation: colGlow 7.0s linear infinite;
+      }
+      .catch {
+        opacity: 0;
+        animation: catchPop 7.0s linear infinite;
+      }
+      .shield-scan {
+        animation: shieldSweep 4.2s ease-in-out infinite;
+      }
+      @keyframes sweep {
+        0%   { transform: translateX(-160px); }
+        100% { transform: translateX(1360px); }
+      }
+      @keyframes colGlow {
+        0%   { opacity: 0; }
+        1.5% { opacity: 0.62; }
+        18%  { opacity: 0; }
+        100% { opacity: 0; }
+      }
+      @keyframes catchPop {
+        0%   { opacity: 0; }
+        2.5% { opacity: 1; }
+        22%  { opacity: 0.96; }
+        38%  { opacity: 0; }
+        100% { opacity: 0; }
+      }
+      @keyframes shieldSweep {
+        0%   { transform: translateY(-76px); opacity: 0.4; }
+        50%  { transform: translateY(72px); opacity: 0.95; }
+        100% { transform: translateY(-76px); opacity: 0.4; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .beam { animation: none; transform: translateX(780px); }
+        .cg { animation: none; opacity: 0; }
+        .catch { animation: none; opacity: 0; }
+        .catch-static { opacity: 0.9; }
+        .shield-scan { animation: none; transform: translateY(0); }
+      }
+    </style>
+
+    <!-- Halftone dot textures for shield -->
+    <pattern id="ht-l" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.2" fill="#28e99f" fill-opacity="0.24"/>
+    </pattern>
+    <pattern id="ht-r" width="8" height="8" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.6" fill="#0d0c16" fill-opacity="0.36"/>
+    </pattern>
+
+    <!-- Background gradient -->
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1c1b2a"/>
+      <stop offset="60%" stop-color="#181726"/>
+      <stop offset="100%" stop-color="#13121f"/>
+    </linearGradient>
+
+    <!-- Soft dark readability halo behind shield & title -->
+    <radialGradient id="title-halo" cx="38%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#1a1928" stop-opacity="0.93"/>
+      <stop offset="65%" stop-color="#1a1928" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#1a1928" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Glow behind shield -->
+    <radialGradient id="shield-glow" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#28e99f" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#28e99f" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#28e99f" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Horizontal scan beam trail -->
+    <linearGradient id="beam-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#28e99f" stop-opacity="0"/>
+      <stop offset="78%" stop-color="#28e99f" stop-opacity="0.055"/>
+      <stop offset="100%" stop-color="#28e99f" stop-opacity="0.14"/>
+    </linearGradient>
+
+    <!-- Vertical scan sweep across shield -->
+    <linearGradient id="scan-band" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#28e99f" stop-opacity="0"/>
+      <stop offset="46%" stop-color="#28e99f" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#28e99f" stop-opacity="0.9"/>
+      <stop offset="54%" stop-color="#28e99f" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#28e99f" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Card clip -->
+    <clipPath id="card-clip">
+      <rect x="1" y="1" width="1198" height="318" rx="15"/>
+    </clipPath>
+
+    <!-- Exact Pavise shield clip paths -->
+    <clipPath id="shield-clip">
+      <path d="M 176 64.4 L 236.8 80.4 L 228.8 218 Q 227.2 230.8 216 237.2 L 176 256.4 L 136 237.2 Q 124.8 230.8 123.2 218 L 115.2 80.4 Z"/>
+    </clipPath>
+    <clipPath id="shield-right-clip">
+      <path d="M 176 64.4 L 236.8 80.4 L 228.8 218 Q 227.2 230.8 216 237.2 L 176 256.4 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Main card frame -->
+  <rect x="0.5" y="0.5" width="1199" height="319" rx="16" fill="url(#bg-grad)" stroke="#34334b" stroke-width="1"/>
+
+  <!-- Clipped animated background layer -->
+  <g clip-path="url(#card-clip)">
+    <!-- Base dim hex dump -->
+    <g class="hex">
+    <g fill="#f4f4f6" fill-opacity="0.045"><text x="427" y="75">E3</text><text x="457" y="75">92</text><text x="487" y="75">A1</text><text x="247" y="101">BB</text><text x="277" y="101">D8</text><text x="307" y="101">A4</text><text x="337" y="101">4A</text><text x="367" y="101">99</text><text x="397" y="101">EA</text><text x="427" y="101">2B</text><text x="457" y="101">6D</text><text x="487" y="101">C4</text><text x="517" y="101">B0</text><text x="547" y="101">D6</text><text x="577" y="101">48</text><text x="607" y="101">E9</text><text x="637" y="101">81</text><text x="187" y="127">D2</text><text x="217" y="127">09</text><text x="247" y="127">3A</text><text x="277" y="127">1C</text><text x="307" y="127">4B</text><text x="337" y="127">EF</text><text x="367" y="127">72</text><text x="397" y="127">AD</text><text x="427" y="127">00</text><text x="457" y="127">6C</text><text x="487" y="127">AA</text><text x="517" y="127">93</text><text x="547" y="127">47</text><text x="577" y="127">08</text><text x="607" y="127">1D</text><text x="637" y="127">7F</text><text x="667" y="127">6F</text><text x="697" y="127">16</text><text x="157" y="153">01</text><text x="187" y="153">6F</text><text x="217" y="153">34</text><text x="247" y="153">0F</text><text x="277" y="153">34</text><text x="307" y="153">A5</text><text x="337" y="153">05</text><text x="367" y="153">1F</text><text x="397" y="153">4A</text><text x="427" y="153">DF</text><text x="457" y="153">7C</text><text x="487" y="153">C8</text><text x="517" y="153">0E</text><text x="547" y="153">4C</text><text x="577" y="153">B0</text><text x="607" y="153">88</text><text x="637" y="153">F0</text><text x="667" y="153">34</text><text x="697" y="153">E4</text><text x="727" y="153">A7</text><text x="187" y="179">DB</text><text x="217" y="179">A0</text><text x="247" y="179">8F</text><text x="277" y="179">6C</text><text x="307" y="179">49</text><text x="337" y="179">8D</text><text x="367" y="179">59</text><text x="397" y="179">04</text><text x="427" y="179">12</text><text x="457" y="179">B8</text><text x="487" y="179">EC</text><text x="517" y="179">08</text><text x="547" y="179">42</text><text x="577" y="179">F7</text><text x="607" y="179">D2</text><text x="637" y="179">4E</text><text x="667" y="179">E4</text><text x="697" y="179">5A</text><text x="727" y="179">66</text><text x="187" y="205">BC</text><text x="217" y="205">59</text><text x="247" y="205">8A</text><text x="277" y="205">7D</text><text x="307" y="205">0A</text><text x="337" y="205">E2</text><text x="367" y="205">CB</text><text x="397" y="205">F5</text><text x="427" y="205">67</text><text x="457" y="205">B7</text><text x="487" y="205">25</text><text x="517" y="205">92</text><text x="547" y="205">A1</text><text x="577" y="205">AB</text><text x="607" y="205">1C</text><text x="637" y="205">94</text><text x="667" y="205">FD</text><text x="697" y="205">51</text><text x="277" y="231">5E</text><text x="307" y="231">88</text><text x="337" y="231">36</text><text x="367" y="231">FD</text><text x="397" y="231">96</text><text x="427" y="231">EB</text><text x="457" y="231">A4</text><text x="487" y="231">E0</text><text x="517" y="231">8E</text><text x="547" y="231">72</text><text x="577" y="231">8F</text><text x="607" y="231">9F</text><text x="637" y="231">5A</text></g>
+    <g fill="#f4f4f6" fill-opacity="0.085"><text x="247" y="75">B4</text><text x="277" y="75">C8</text><text x="307" y="75">FC</text><text x="337" y="75">12</text><text x="367" y="75">6E</text><text x="397" y="75">2A</text><text x="517" y="75">FB</text><text x="547" y="75">DF</text><text x="577" y="75">58</text><text x="607" y="75">B9</text><text x="637" y="75">9A</text><text x="667" y="75">C3</text><text x="157" y="101">D2</text><text x="187" y="101">EB</text><text x="217" y="101">63</text><text x="667" y="101">E6</text><text x="697" y="101">BA</text><text x="727" y="101">63</text><text x="127" y="127">44</text><text x="157" y="127">5A</text><text x="727" y="127">21</text><text x="757" y="127">A9</text><text x="787" y="127">E7</text><text x="97" y="153">29</text><text x="127" y="153">5D</text><text x="757" y="153">7A</text><text x="787" y="153">E0</text><text x="97" y="179">87</text><text x="127" y="179">2D</text><text x="157" y="179">A5</text><text x="757" y="179">79</text><text x="787" y="179">C2</text><text x="127" y="205">0F</text><text x="157" y="205">DC</text><text x="727" y="205">50</text><text x="757" y="205">4D</text><text x="787" y="205">DB</text><text x="187" y="231">B1</text><text x="217" y="231">76</text><text x="247" y="231">FC</text><text x="667" y="231">32</text><text x="697" y="231">F3</text><text x="727" y="231">D1</text><text x="277" y="257">14</text><text x="307" y="257">6A</text><text x="337" y="257">05</text><text x="367" y="257">F3</text><text x="397" y="257">73</text><text x="427" y="257">D2</text><text x="457" y="257">00</text><text x="487" y="257">A4</text><text x="517" y="257">B5</text><text x="547" y="257">DF</text><text x="577" y="257">D0</text><text x="607" y="257">73</text><text x="637" y="257">16</text></g>
+    <g fill="#f4f4f6" fill-opacity="0.135"><text x="277" y="49">7A</text><text x="307" y="49">1F</text><text x="337" y="49">D9</text><text x="367" y="49">C9</text><text x="397" y="49">39</text><text x="427" y="49">CA</text><text x="457" y="49">9E</text><text x="487" y="49">05</text><text x="517" y="49">72</text><text x="547" y="49">23</text><text x="577" y="49">E7</text><text x="607" y="49">41</text><text x="637" y="49">C8</text><text x="157" y="75">B4</text><text x="187" y="75">5E</text><text x="217" y="75">E5</text><text x="697" y="75">E6</text><text x="727" y="75">DB</text><text x="757" y="75">D9</text><text x="97" y="101">AF</text><text x="127" y="101">C8</text><text x="757" y="101">D3</text><text x="787" y="101">70</text><text x="817" y="101">63</text><text x="67" y="127">F0</text><text x="97" y="127">E6</text><text x="817" y="127">4E</text><text x="847" y="127">25</text><text x="37" y="153">C0</text><text x="67" y="153">E6</text><text x="817" y="153">8C</text><text x="847" y="153">34</text><text x="877" y="153">7E</text><text x="37" y="179">7A</text><text x="67" y="179">63</text><text x="817" y="179">D2</text><text x="847" y="179">3D</text><text x="877" y="179">FE</text><text x="67" y="205">18</text><text x="97" y="205">36</text><text x="817" y="205">40</text><text x="847" y="205">8E</text><text x="97" y="231">D9</text><text x="127" y="231">AE</text><text x="157" y="231">27</text><text x="757" y="231">DB</text><text x="787" y="231">D2</text><text x="817" y="231">26</text><text x="157" y="257">CD</text><text x="187" y="257">6E</text><text x="217" y="257">EA</text><text x="247" y="257">8D</text><text x="667" y="257">28</text><text x="697" y="257">14</text><text x="727" y="257">B2</text><text x="307" y="283">2C</text><text x="337" y="283">C6</text><text x="367" y="283">AC</text><text x="397" y="283">CC</text><text x="427" y="283">06</text><text x="457" y="283">16</text><text x="487" y="283">17</text><text x="517" y="283">AE</text><text x="547" y="283">8D</text><text x="577" y="283">48</text><text x="607" y="283">EB</text></g>
+    <g fill="#f4f4f6" fill-opacity="0.19"><text x="7" y="23">3A</text><text x="37" y="23">CF</text><text x="67" y="23">FA</text><text x="97" y="23">ED</text><text x="127" y="23">FE</text><text x="157" y="23">2D</text><text x="187" y="23">04</text><text x="217" y="23">CD</text><text x="247" y="23">B5</text><text x="277" y="23">A9</text><text x="307" y="23">AE</text><text x="337" y="23">62</text><text x="367" y="23">8A</text><text x="397" y="23">FF</text><text x="427" y="23">AE</text><text x="457" y="23">BE</text><text x="487" y="23">1B</text><text x="517" y="23">6F</text><text x="547" y="23">BF</text><text x="577" y="23">FE</text><text x="607" y="23">69</text><text x="637" y="23">FE</text><text x="667" y="23">42</text><text x="697" y="23">C6</text><text x="727" y="23">D1</text><text x="757" y="23">9D</text><text x="787" y="23">6F</text><text x="817" y="23">C8</text><text x="847" y="23">DD</text><text x="877" y="23">A5</text><text x="907" y="23">91</text><text x="937" y="23">23</text><text x="967" y="23">AD</text><text x="997" y="23">BF</text><text x="1027" y="23">4B</text><text x="1057" y="23">D8</text><text x="1087" y="23">A4</text><text x="1117" y="23">9D</text><text x="1147" y="23">F4</text><text x="1177" y="23">BC</text><text x="7" y="49">EF</text><text x="37" y="49">AD</text><text x="67" y="49">65</text><text x="97" y="49">1C</text><text x="127" y="49">4E</text><text x="157" y="49">68</text><text x="187" y="49">4F</text><text x="217" y="49">72</text><text x="247" y="49">F3</text><text x="667" y="49">54</text><text x="697" y="49">1C</text><text x="727" y="49">8E</text><text x="757" y="49">8C</text><text x="787" y="49">33</text><text x="817" y="49">B6</text><text x="847" y="49">30</text><text x="877" y="49">81</text><text x="907" y="49">96</text><text x="937" y="49">EC</text><text x="967" y="49">29</text><text x="997" y="49">D3</text><text x="1027" y="49">28</text><text x="1057" y="49">97</text><text x="1087" y="49">05</text><text x="1117" y="49">9A</text><text x="1147" y="49">A0</text><text x="1177" y="49">29</text><text x="7" y="75">88</text><text x="37" y="75">18</text><text x="67" y="75">06</text><text x="97" y="75">1D</text><text x="127" y="75">38</text><text x="787" y="75">E7</text><text x="817" y="75">28</text><text x="847" y="75">44</text><text x="877" y="75">A2</text><text x="907" y="75">AA</text><text x="937" y="75">27</text><text x="967" y="75">12</text><text x="997" y="75">F4</text><text x="1027" y="75">BD</text><text x="1057" y="75">B7</text><text x="1087" y="75">62</text><text x="1117" y="75">9C</text><text x="1147" y="75">9A</text><text x="1177" y="75">86</text><text x="7" y="101">98</text><text x="37" y="101">51</text><text x="67" y="101">B5</text><text x="847" y="101">50</text><text x="877" y="101">8E</text><text x="907" y="101">B6</text><text x="937" y="101">41</text><text x="967" y="101">43</text><text x="997" y="101">AD</text><text x="1027" y="101">D0</text><text x="1057" y="101">F6</text><text x="1087" y="101">97</text><text x="1117" y="101">D0</text><text x="1147" y="101">32</text><text x="1177" y="101">2E</text><text x="7" y="127">99</text><text x="37" y="127">39</text><text x="877" y="127">27</text><text x="907" y="127">DA</text><text x="937" y="127">D6</text><text x="967" y="127">B2</text><text x="997" y="127">F7</text><text x="1027" y="127">C3</text><text x="1057" y="127">24</text><text x="1087" y="127">AA</text><text x="1117" y="127">FC</text><text x="1147" y="127">7F</text><text x="1177" y="127">F8</text><text x="7" y="153">C5</text><text x="907" y="153">C0</text><text x="937" y="153">AB</text><text x="967" y="153">F4</text><text x="997" y="153">50</text><text x="1027" y="153">C5</text><text x="1057" y="153">F5</text><text x="1087" y="153">63</text><text x="1117" y="153">5C</text><text x="1147" y="153">20</text><text x="1177" y="153">60</text><text x="7" y="179">E3</text><text x="907" y="179">12</text><text x="937" y="179">B1</text><text x="967" y="179">F7</text><text x="997" y="179">EB</text><text x="1027" y="179">30</text><text x="1057" y="179">35</text><text x="1087" y="179">B7</text><text x="1117" y="179">E2</text><text x="1147" y="179">55</text><text x="1177" y="179">DE</text><text x="7" y="205">B5</text><text x="37" y="205">57</text><text x="877" y="205">2D</text><text x="907" y="205">92</text><text x="937" y="205">A4</text><text x="967" y="205">32</text><text x="997" y="205">1E</text><text x="1027" y="205">62</text><text x="1057" y="205">8B</text><text x="1087" y="205">2B</text><text x="1117" y="205">5A</text><text x="1147" y="205">E7</text><text x="1177" y="205">75</text><text x="7" y="231">AC</text><text x="37" y="231">08</text><text x="67" y="231">3B</text><text x="847" y="231">15</text><text x="877" y="231">17</text><text x="907" y="231">9F</text><text x="937" y="231">79</text><text x="967" y="231">A0</text><text x="997" y="231">9C</text><text x="1027" y="231">A8</text><text x="1057" y="231">66</text><text x="1087" y="231">86</text><text x="1117" y="231">D0</text><text x="1147" y="231">1C</text><text x="1177" y="231">D6</text><text x="7" y="257">5A</text><text x="37" y="257">C8</text><text x="67" y="257">BF</text><text x="97" y="257">7C</text><text x="127" y="257">43</text><text x="757" y="257">F9</text><text x="787" y="257">D8</text><text x="817" y="257">C4</text><text x="847" y="257">1D</text><text x="877" y="257">37</text><text x="907" y="257">B1</text><text x="937" y="257">88</text><text x="967" y="257">9A</text><text x="997" y="257">1F</text><text x="1027" y="257">27</text><text x="1057" y="257">75</text><text x="1087" y="257">7B</text><text x="1117" y="257">BA</text><text x="1147" y="257">9E</text><text x="1177" y="257">2E</text><text x="7" y="283">A2</text><text x="37" y="283">F8</text><text x="67" y="283">35</text><text x="97" y="283">D5</text><text x="127" y="283">50</text><text x="157" y="283">2A</text><text x="187" y="283">A7</text><text x="217" y="283">B2</text><text x="247" y="283">D2</text><text x="277" y="283">50</text><text x="637" y="283">96</text><text x="667" y="283">EE</text><text x="697" y="283">E5</text><text x="727" y="283">3D</text><text x="757" y="283">2A</text><text x="787" y="283">A3</text><text x="817" y="283">D5</text><text x="847" y="283">31</text><text x="877" y="283">AA</text><text x="907" y="283">1E</text><text x="937" y="283">A3</text><text x="967" y="283">6A</text><text x="997" y="283">ED</text><text x="1027" y="283">9D</text><text x="1057" y="283">70</text><text x="1087" y="283">84</text><text x="1117" y="283">60</text><text x="1147" y="283">53</text><text x="1177" y="283">19</text><text x="7" y="309">B0</text><text x="37" y="309">F1</text><text x="67" y="309">31</text><text x="97" y="309">33</text><text x="127" y="309">80</text><text x="157" y="309">95</text><text x="187" y="309">4F</text><text x="217" y="309">08</text><text x="247" y="309">B0</text><text x="277" y="309">29</text><text x="307" y="309">AF</text><text x="337" y="309">A8</text><text x="367" y="309">C2</text><text x="397" y="309">5F</text><text x="427" y="309">F6</text><text x="457" y="309">B4</text><text x="487" y="309">86</text><text x="517" y="309">5A</text><text x="547" y="309">A4</text><text x="577" y="309">E8</text><text x="607" y="309">D8</text><text x="637" y="309">2D</text><text x="667" y="309">86</text><text x="697" y="309">A5</text><text x="727" y="309">5D</text><text x="757" y="309">38</text><text x="787" y="309">2E</text><text x="817" y="309">BD</text><text x="847" y="309">A8</text><text x="877" y="309">DF</text><text x="907" y="309">A0</text><text x="937" y="309">67</text><text x="967" y="309">18</text><text x="997" y="309">C6</text><text x="1027" y="309">CF</text><text x="1057" y="309">FA</text><text x="1087" y="309">ED</text><text x="1117" y="309">FE</text><text x="1147" y="309">5A</text><text x="1177" y="309">13</text></g>
+    </g>
+
+    <!-- Mint illuminated hex columns trailing the beam -->
+    <g class="hex" fill="#28e99f">
+    <g class="cg" style="animation-delay:-1.39s"><text x="7" y="23">3A</text><text x="7" y="49">EF</text><text x="7" y="75">88</text><text x="7" y="101">98</text><text x="7" y="127">99</text><text x="7" y="153">C5</text><text x="7" y="179">E3</text><text x="7" y="205">B5</text><text x="7" y="231">AC</text><text x="7" y="257">5A</text><text x="7" y="283">A2</text><text x="7" y="309">B0</text><text x="37" y="23">CF</text><text x="37" y="49">AD</text><text x="37" y="75">18</text><text x="37" y="101">51</text><text x="37" y="127">39</text><text x="37" y="153">C0</text><text x="37" y="179">7A</text><text x="37" y="205">57</text><text x="37" y="231">08</text><text x="37" y="257">C8</text><text x="37" y="283">F8</text><text x="37" y="309">F1</text></g>
+    <g class="cg" style="animation-delay:-1.12s"><text x="67" y="23">FA</text><text x="67" y="49">65</text><text x="67" y="75">06</text><text x="67" y="101">B5</text><text x="67" y="127">F0</text><text x="67" y="153">E6</text><text x="67" y="179">63</text><text x="67" y="205">18</text><text x="67" y="231">3B</text><text x="67" y="257">BF</text><text x="67" y="283">35</text><text x="67" y="309">31</text><text x="97" y="23">ED</text><text x="97" y="49">1C</text><text x="97" y="75">1D</text><text x="97" y="101">AF</text><text x="97" y="127">E6</text><text x="97" y="153">29</text><text x="97" y="179">87</text><text x="97" y="205">36</text><text x="97" y="231">D9</text><text x="97" y="257">7C</text><text x="97" y="283">D5</text><text x="97" y="309">33</text></g>
+    <g class="cg" style="animation-delay:-0.84s"><text x="127" y="23">FE</text><text x="127" y="49">4E</text><text x="127" y="75">38</text><text x="127" y="101">C8</text><text x="127" y="127">44</text><text x="127" y="153">5D</text><text x="127" y="179">2D</text><text x="127" y="205">0F</text><text x="127" y="231">AE</text><text x="127" y="257">43</text><text x="127" y="283">50</text><text x="127" y="309">80</text><text x="157" y="23">2D</text><text x="157" y="49">68</text><text x="157" y="75">B4</text><text x="157" y="101">D2</text><text x="157" y="127">5A</text><text x="157" y="205">DC</text><text x="157" y="231">27</text><text x="157" y="257">CD</text><text x="157" y="283">2A</text><text x="157" y="309">95</text></g>
+    <g class="cg" style="animation-delay:-0.57s"><text x="187" y="23">04</text><text x="187" y="49">4F</text><text x="187" y="75">5E</text><text x="187" y="101">EB</text><text x="187" y="231">B1</text><text x="187" y="257">6E</text><text x="187" y="283">A7</text><text x="187" y="309">4F</text><text x="217" y="23">CD</text><text x="217" y="49">72</text><text x="217" y="75">E5</text><text x="217" y="101">63</text><text x="217" y="231">76</text><text x="217" y="257">EA</text><text x="217" y="283">B2</text><text x="217" y="309">08</text></g>
+    <g class="cg" style="animation-delay:-0.29s"><text x="247" y="23">B5</text><text x="247" y="49">F3</text><text x="247" y="75">B4</text><text x="247" y="257">8D</text><text x="247" y="283">D2</text><text x="247" y="309">B0</text><text x="277" y="23">A9</text><text x="277" y="49">7A</text><text x="277" y="75">C8</text><text x="277" y="257">14</text><text x="277" y="283">50</text><text x="277" y="309">29</text></g>
+    <g class="cg" style="animation-delay:-0.01s"><text x="307" y="23">AE</text><text x="307" y="49">1F</text><text x="307" y="75">FC</text><text x="307" y="257">6A</text><text x="307" y="283">2C</text><text x="307" y="309">AF</text><text x="337" y="23">62</text><text x="337" y="49">D9</text><text x="337" y="75">12</text><text x="337" y="257">05</text><text x="337" y="283">C6</text><text x="337" y="309">A8</text></g>
+    <g class="cg" style="animation-delay:-6.74s"><text x="367" y="23">8A</text><text x="367" y="49">C9</text><text x="367" y="75">6E</text><text x="367" y="257">F3</text><text x="367" y="283">AC</text><text x="367" y="309">C2</text><text x="397" y="23">FF</text><text x="397" y="49">39</text><text x="397" y="257">73</text><text x="397" y="283">CC</text><text x="397" y="309">5F</text></g>
+    <g class="cg" style="animation-delay:-6.46s"><text x="427" y="23">AE</text><text x="427" y="49">CA</text><text x="427" y="257">D2</text><text x="427" y="283">06</text><text x="427" y="309">F6</text><text x="457" y="23">BE</text><text x="457" y="49">9E</text><text x="457" y="257">00</text><text x="457" y="283">16</text><text x="457" y="309">B4</text></g>
+    <g class="cg" style="animation-delay:-6.18s"><text x="487" y="23">1B</text><text x="487" y="49">05</text><text x="487" y="257">A4</text><text x="487" y="283">17</text><text x="487" y="309">86</text><text x="517" y="23">6F</text><text x="517" y="49">72</text><text x="517" y="257">B5</text><text x="517" y="283">AE</text><text x="517" y="309">5A</text></g>
+    <g class="cg" style="animation-delay:-5.91s"><text x="547" y="23">BF</text><text x="547" y="49">23</text><text x="547" y="75">DF</text><text x="547" y="257">DF</text><text x="547" y="283">8D</text><text x="547" y="309">A4</text><text x="577" y="23">FE</text><text x="577" y="49">E7</text><text x="577" y="75">58</text><text x="577" y="257">D0</text><text x="577" y="283">48</text><text x="577" y="309">E8</text></g>
+    <g class="cg" style="animation-delay:-5.63s"><text x="607" y="23">69</text><text x="607" y="49">41</text><text x="607" y="75">B9</text><text x="607" y="257">73</text><text x="607" y="283">EB</text><text x="607" y="309">D8</text><text x="637" y="23">FE</text><text x="637" y="49">C8</text><text x="637" y="75">9A</text><text x="637" y="257">16</text><text x="637" y="283">96</text><text x="637" y="309">2D</text></g>
+    <g class="cg" style="animation-delay:-5.35s"><text x="667" y="23">42</text><text x="667" y="49">54</text><text x="667" y="75">C3</text><text x="667" y="231">32</text><text x="667" y="257">28</text><text x="667" y="283">EE</text><text x="667" y="309">86</text><text x="697" y="23">C6</text><text x="697" y="49">1C</text><text x="697" y="75">E6</text><text x="697" y="101">BA</text><text x="697" y="231">F3</text><text x="697" y="257">14</text><text x="697" y="283">E5</text><text x="697" y="309">A5</text></g>
+    <g class="cg" style="animation-delay:-5.08s"><text x="727" y="23">D1</text><text x="727" y="49">8E</text><text x="727" y="75">DB</text><text x="727" y="101">63</text><text x="727" y="205">50</text><text x="727" y="231">D1</text><text x="727" y="257">B2</text><text x="727" y="283">3D</text><text x="727" y="309">5D</text><text x="757" y="23">9D</text><text x="757" y="49">8C</text><text x="757" y="75">D9</text><text x="757" y="101">D3</text><text x="757" y="127">A9</text><text x="757" y="153">7A</text><text x="757" y="179">79</text><text x="757" y="205">4D</text><text x="757" y="231">DB</text><text x="757" y="257">F9</text><text x="757" y="283">2A</text><text x="757" y="309">38</text></g>
+    <g class="cg" style="animation-delay:-4.80s"><text x="787" y="23">6F</text><text x="787" y="49">33</text><text x="787" y="75">E7</text><text x="787" y="101">70</text><text x="787" y="127">E7</text><text x="787" y="153">E0</text><text x="787" y="179">C2</text><text x="787" y="205">DB</text><text x="787" y="231">D2</text><text x="787" y="257">D8</text><text x="787" y="283">A3</text><text x="787" y="309">2E</text><text x="817" y="23">C8</text><text x="817" y="49">B6</text><text x="817" y="75">28</text><text x="817" y="101">63</text><text x="817" y="127">4E</text><text x="817" y="153">8C</text><text x="817" y="179">D2</text><text x="817" y="205">40</text><text x="817" y="231">26</text><text x="817" y="257">C4</text><text x="817" y="283">D5</text><text x="817" y="309">BD</text></g>
+    <g class="cg" style="animation-delay:-4.53s"><text x="847" y="23">DD</text><text x="847" y="49">30</text><text x="847" y="75">44</text><text x="847" y="101">50</text><text x="847" y="127">25</text><text x="847" y="153">34</text><text x="847" y="179">3D</text><text x="847" y="205">8E</text><text x="847" y="231">15</text><text x="847" y="257">1D</text><text x="847" y="283">31</text><text x="847" y="309">A8</text><text x="877" y="23">A5</text><text x="877" y="49">81</text><text x="877" y="75">A2</text><text x="877" y="101">8E</text><text x="877" y="127">27</text><text x="877" y="153">7E</text><text x="877" y="179">FE</text><text x="877" y="205">2D</text><text x="877" y="231">17</text><text x="877" y="257">37</text><text x="877" y="283">AA</text><text x="877" y="309">DF</text></g>
+    <g class="cg" style="animation-delay:-4.25s"><text x="907" y="23">91</text><text x="907" y="49">96</text><text x="907" y="75">AA</text><text x="907" y="101">B6</text><text x="907" y="127">DA</text><text x="907" y="153">C0</text><text x="907" y="179">12</text><text x="907" y="205">92</text><text x="907" y="231">9F</text><text x="907" y="257">B1</text><text x="907" y="283">1E</text><text x="907" y="309">A0</text><text x="937" y="23">23</text><text x="937" y="49">EC</text><text x="937" y="75">27</text><text x="937" y="101">41</text><text x="937" y="127">D6</text><text x="937" y="153">AB</text><text x="937" y="179">B1</text><text x="937" y="205">A4</text><text x="937" y="231">79</text><text x="937" y="257">88</text><text x="937" y="283">A3</text><text x="937" y="309">67</text></g>
+    <g class="cg" style="animation-delay:-3.97s"><text x="967" y="23">AD</text><text x="967" y="49">29</text><text x="967" y="75">12</text><text x="967" y="101">43</text><text x="967" y="127">B2</text><text x="967" y="153">F4</text><text x="967" y="179">F7</text><text x="967" y="205">32</text><text x="967" y="231">A0</text><text x="967" y="257">9A</text><text x="967" y="283">6A</text><text x="967" y="309">18</text><text x="997" y="23">BF</text><text x="997" y="49">D3</text><text x="997" y="75">F4</text><text x="997" y="101">AD</text><text x="997" y="127">F7</text><text x="997" y="153">50</text><text x="997" y="179">EB</text><text x="997" y="205">1E</text><text x="997" y="231">9C</text><text x="997" y="257">1F</text><text x="997" y="283">ED</text><text x="997" y="309">C6</text></g>
+    <g class="cg" style="animation-delay:-3.70s"><text x="1027" y="23">4B</text><text x="1027" y="49">28</text><text x="1027" y="75">BD</text><text x="1027" y="101">D0</text><text x="1027" y="127">C3</text><text x="1027" y="153">C5</text><text x="1027" y="179">30</text><text x="1027" y="205">62</text><text x="1027" y="231">A8</text><text x="1027" y="257">27</text><text x="1027" y="283">9D</text><text x="1027" y="309">CF</text><text x="1057" y="23">D8</text><text x="1057" y="49">97</text><text x="1057" y="75">B7</text><text x="1057" y="101">F6</text><text x="1057" y="127">24</text><text x="1057" y="153">F5</text><text x="1057" y="179">35</text><text x="1057" y="205">8B</text><text x="1057" y="231">66</text><text x="1057" y="257">75</text><text x="1057" y="283">70</text><text x="1057" y="309">FA</text></g>
+    <g class="cg" style="animation-delay:-3.42s"><text x="1087" y="23">A4</text><text x="1087" y="49">05</text><text x="1087" y="75">62</text><text x="1087" y="101">97</text><text x="1087" y="127">AA</text><text x="1087" y="153">63</text><text x="1087" y="179">B7</text><text x="1087" y="205">2B</text><text x="1087" y="231">86</text><text x="1087" y="257">7B</text><text x="1087" y="283">84</text><text x="1087" y="309">ED</text><text x="1117" y="23">9D</text><text x="1117" y="49">9A</text><text x="1117" y="75">9C</text><text x="1117" y="101">D0</text><text x="1117" y="127">FC</text><text x="1117" y="153">5C</text><text x="1117" y="179">E2</text><text x="1117" y="205">5A</text><text x="1117" y="231">D0</text><text x="1117" y="257">BA</text><text x="1117" y="283">60</text><text x="1117" y="309">FE</text></g>
+    <g class="cg" style="animation-delay:-3.14s"><text x="1147" y="23">F4</text><text x="1147" y="49">A0</text><text x="1147" y="75">9A</text><text x="1147" y="101">32</text><text x="1147" y="127">7F</text><text x="1147" y="153">20</text><text x="1147" y="179">55</text><text x="1147" y="205">E7</text><text x="1147" y="231">1C</text><text x="1147" y="257">9E</text><text x="1147" y="283">53</text><text x="1147" y="309">5A</text><text x="1177" y="23">BC</text><text x="1177" y="49">29</text><text x="1177" y="75">86</text><text x="1177" y="101">2E</text><text x="1177" y="127">F8</text><text x="1177" y="153">60</text><text x="1177" y="179">DE</text><text x="1177" y="205">75</text><text x="1177" y="231">D6</text><text x="1177" y="257">2E</text><text x="1177" y="283">19</text><text x="1177" y="309">13</text></g>
+    </g>
+
+    <!-- Sweeping mint scan beam -->
+    <g class="beam">
+      <rect x="-220" y="0" width="220" height="320" fill="url(#beam-grad)"/>
+      <rect x="0" y="0" width="1.6" height="320" fill="#28e99f" fill-opacity="0.6"/>
+    </g>
+
+    <!-- Readability halo behind shield & title -->
+    <rect x="0" y="0" width="1200" height="320" fill="url(#title-halo)"/>
+
+    <!-- Caught bytes & finding labels -->
+    <g class="hex">
+    <g class="catch catch-static" style="animation-delay:-1.26s">
+      <rect x="32.5" y="9.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#28e99f" stroke-width="1.2"/>
+      <text x="37" y="23" font-size="11" font-weight="600" fill="#28e99f">CF</text>
+      <text x="67" y="23" font-size="11" font-weight="600" fill="#28e99f">FA</text>
+      <rect x="93" y="10.5" width="54" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#28e99f" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="101" y="22.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#28e99f">PIE ✓</text>
+    </g>
+    <g class="catch" style="animation-delay:-6.60s">
+      <rect x="392.5" y="35.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#ffb23f" stroke-width="1.2"/>
+      <text x="397" y="49" font-size="11" font-weight="600" fill="#ffb23f">39</text>
+      <text x="427" y="49" font-size="11" font-weight="600" fill="#ffb23f">CA</text>
+      <rect x="453" y="36.5" width="116" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#ffb23f" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="461" y="48.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#ffb23f">WEAK HASH · MD5</text>
+    </g>
+    <g class="catch" style="animation-delay:-4.66s">
+      <rect x="812.5" y="35.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#ffb23f" stroke-width="1.2"/>
+      <text x="817" y="49" font-size="11" font-weight="600" fill="#ffb23f">B6</text>
+      <text x="847" y="49" font-size="11" font-weight="600" fill="#ffb23f">30</text>
+      <rect x="873" y="36.5" width="158" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#ffb23f" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="881" y="48.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#ffb23f">ATS · ARBITRARY LOADS</text>
+    </g>
+    <g class="catch catch-static" style="animation-delay:-3.97s">
+      <rect x="962.5" y="113.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#ff5d4f" stroke-width="1.2"/>
+      <text x="967" y="127" font-size="11" font-weight="600" fill="#ff5d4f">B2</text>
+      <text x="997" y="127" font-size="11" font-weight="600" fill="#ff5d4f">F7</text>
+      <rect x="1023" y="114.5" width="112" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#ff5d4f" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="1031" y="126.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#ff5d4f">SECRET · AKIA…</text>
+    </g>
+    <g class="catch" style="animation-delay:-4.11s">
+      <rect x="932.5" y="191.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#28e99f" stroke-width="1.2"/>
+      <text x="937" y="205" font-size="11" font-weight="600" fill="#28e99f">A4</text>
+      <text x="967" y="205" font-size="11" font-weight="600" fill="#28e99f">32</text>
+      <rect x="993" y="192.5" width="114" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#28e99f" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="1001" y="204.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#28e99f">STACK CANARY ✓</text>
+    </g>
+    <g class="catch" style="animation-delay:-0.01s">
+      <rect x="302.5" y="269.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#ff8afd" stroke-width="1.2"/>
+      <text x="307" y="283" font-size="11" font-weight="600" fill="#ff8afd">2C</text>
+      <text x="337" y="283" font-size="11" font-weight="600" fill="#ff8afd">C6</text>
+      <rect x="363" y="270.5" width="104" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#ff8afd" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="371" y="282.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#ff8afd">TRACKER · SDK</text>
+    </g>
+    <g class="catch catch-static" style="animation-delay:-5.49s">
+      <rect x="632.5" y="269.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#ff5d4f" stroke-width="1.2"/>
+      <text x="637" y="283" font-size="11" font-weight="600" fill="#ff5d4f">96</text>
+      <text x="667" y="283" font-size="11" font-weight="600" fill="#ff5d4f">EE</text>
+      <rect x="693" y="270.5" width="152" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#ff5d4f" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="701" y="282.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#ff5d4f">CERT · DISTRUSTED CA</text>
+    </g>
+    <g class="catch" style="animation-delay:-4.25s">
+      <rect x="902.5" y="243.5" width="56" height="19" rx="2.5" fill="#181726" fill-opacity="0.92" stroke="#71adff" stroke-width="1.2"/>
+      <text x="907" y="257" font-size="11" font-weight="600" fill="#71adff">B1</text>
+      <text x="937" y="257" font-size="11" font-weight="600" fill="#71adff">88</text>
+      <rect x="963" y="244.5" width="134" height="17" rx="3" fill="#161524" fill-opacity="0.97" stroke="#71adff" stroke-opacity="0.38" stroke-width="0.8"/>
+      <text x="971" y="256.5" font-size="9.5" font-weight="600" letter-spacing="0.4" fill="#71adff">DEBUG LOG · NSLog</text>
+    </g>
+    </g>
+  </g>
+
+  <!-- Top accent line -->
+  <line x1="115" y1="1" x2="237" y2="1" stroke="#28e99f" stroke-width="2" stroke-opacity="0.8"/>
+
+  <!-- Shield glow -->
+  <circle cx="176" cy="160" r="145" fill="url(#shield-glow)"/>
+
+  <!-- Pavise Shield Mark -->
+  <g>
+    <path d="M 176 64.4 L 236.8 80.4 L 228.8 218 Q 227.2 230.8 216 237.2 L 176 256.4 L 136 237.2 Q 124.8 230.8 123.2 218 L 115.2 80.4 Z"
+          fill="#232238" stroke="#474566" stroke-width="1.5"/>
+    <path d="M 176 64.4 L 236.8 80.4 L 228.8 218 Q 227.2 230.8 216 237.2 L 176 256.4 Z"
+          fill="#35334f"/>
+    <rect x="110" y="60" width="132" height="200" fill="url(#ht-l)" clip-path="url(#shield-clip)"/>
+    <rect x="176" y="60" width="66" height="200" fill="url(#ht-r)" clip-path="url(#shield-right-clip)"/>
+    <g clip-path="url(#shield-clip)">
+      <rect class="shield-scan" x="110" y="138" width="132" height="44" fill="url(#scan-band)"/>
+    </g>
+    <line x1="176" y1="64.4" x2="176" y2="256.4" stroke="#28e99f" stroke-width="4"/>
+    <path d="M 176 112.4 L 190.4 128.4 L 176 144.4 L 161.6 128.4 Z" fill="#28e99f"/>
+  </g>
+
+  <!-- Centered Wordmark & Subtitle -->
+  <text x="314" y="168" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="74" font-weight="800" letter-spacing="-2" fill="#f4f4f6">Pavise</text>
+  <text x="316" y="212" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="400" fill="#c4c3d6">Sub-second security analysis for iOS IPA files.</text>
+</svg>

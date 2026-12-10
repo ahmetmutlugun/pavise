@@ -1,0 +1,290 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 436" width="1200" height="436" role="img" aria-label="Pavise CLI scan output alongside a Pavise security report">
+  <defs>
+    <linearGradient id="term-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c1b2a"/>
+      <stop offset="100%" stop-color="#151422"/>
+    </linearGradient>
+  </defs>
+
+  <!-- LEFT PANEL: Terminal Window (744px wide) -->
+  <g>
+    <rect x="0.5" y="0.5" width="744" height="427" rx="12" fill="url(#term-bg)" stroke="#34334b" stroke-width="1"/>
+    <!-- Titlebar -->
+    <path d="M 1 12 Q 1 1 12 1 L 733 1 Q 744 1 744 12 L 744 38 L 1 38 Z" fill="#252438"/>
+    <line x1="1" y1="38" x2="744" y2="38" stroke="#34334b" stroke-width="1"/>
+    <!-- Window dots -->
+    <circle cx="22" cy="19.5" r="5.5" fill="#ff5d4f" fill-opacity="0.85"/>
+    <circle cx="40" cy="19.5" r="5.5" fill="#ffb23f" fill-opacity="0.85"/>
+    <circle cx="58" cy="19.5" r="5.5" fill="#28e99f" fill-opacity="0.85"/>
+    <text x="372" y="23.5" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#8b8aa6">pavise — zsh</text>
+
+    <!-- Terminal Text -->
+    <g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13">
+      <!-- Prompt -->
+      <text x="24" y="68" fill="#28e99f">$</text>
+      <text x="40" y="68" fill="#f4f4f6" font-weight="600">pavise</text>
+      <text x="96" y="68" fill="#b8b7cc">MyApp.ipa</text>
+
+      <!-- App header -->
+      <text x="24" y="102" fill="#f4f4f6" font-weight="700">Pavise</text>
+      <text x="79" y="102" fill="#71adff">▶</text>
+      <text x="96" y="102" fill="#f4f4f6" font-weight="700">MyApp</text>
+      <text x="144" y="102" fill="#b8b7cc">v4.2.0 (com.example.myapp)</text>
+
+      <!-- Score bar line -->
+      <text x="24" y="126" fill="#b8b7cc">Security Score:</text>
+      <text x="148" y="126" fill="#28e99f" font-weight="700">B</text>
+      <rect x="166" y="114" width="110" height="13" rx="2" fill="#2c2b42"/>
+      <rect x="166" y="114" width="90" height="13" rx="2" fill="#28e99f"/>
+      <text x="286" y="126" fill="#f4f4f6">(82/100)</text>
+      <text x="360" y="126" fill="#4f4e6b">│</text>
+      <text x="378" y="126" fill="#b8b7cc">Scan:</text>
+      <text x="424" y="126" fill="#28e99f" font-weight="700">418ms</text>
+
+      <!-- Findings summary line -->
+      <text x="24" y="150" fill="#b8b7cc">Findings:</text>
+      <text x="102" y="150" fill="#ff5d4f" font-weight="700">2 high</text>
+      <text x="166" y="150" fill="#ffb23f" font-weight="600">2 warning</text>
+      <text x="252" y="150" fill="#d8d8e6">3 info</text>
+      <text x="312" y="150" fill="#4f4e6b">│</text>
+      <text x="330" y="150" fill="#b8b7cc">2 trackers</text>
+      <text x="420" y="150" fill="#4f4e6b">│</text>
+      <text x="438" y="150" fill="#b8b7cc">1 secret</text>
+
+      <!-- Divider -->
+      <line x1="24" y1="168" x2="720" y2="168" stroke="#2c2b42" stroke-width="1"/>
+
+      <!-- Findings Section -->
+      <text x="24" y="192" fill="#f4f4f6" font-weight="700">Findings:</text>
+
+      <text x="24" y="218" fill="#ff5d4f" font-weight="700">[HIGH]</text>
+      <text x="92" y="218" fill="#f4f4f6">App Transport Security Allows Arbitrary Loads</text>
+      <text x="466" y="218" fill="#73728f">(QS-PLIST-001)</text>
+      <text x="92" y="236" fill="#8b8aa6">NSAllowsArbitraryLoads = true in Info.plist</text>
+
+      <text x="24" y="266" fill="#ffb23f" font-weight="700">[WARN]</text>
+      <text x="92" y="266" fill="#f4f4f6">Bundled Root Store Trusts Distrusted CA</text>
+      <text x="418" y="266" fill="#73728f">(QS-CERT-006)</text>
+      <text x="92" y="284" fill="#8b8aa6">Frameworks/Net.framework/cacert.pem — Certinomis Root CA</text>
+
+      <text x="24" y="314" fill="#ffb23f" font-weight="700">[WARN]</text>
+      <text x="92" y="314" fill="#f4f4f6">Undeclared Required-Reason API</text>
+      <text x="348" y="314" fill="#73728f">(QS-PRIV-002)</text>
+      <text x="92" y="332" fill="#8b8aa6">NSPrivacyAccessedAPICategoryUserDefaults missing from manifest</text>
+
+      <!-- Secrets Section -->
+      <text x="24" y="366" fill="#f4f4f6" font-weight="700">Secrets:</text>
+      <text x="24" y="390" fill="#ff5d4f" font-weight="700">[HIGH]</text>
+      <text x="92" y="390" fill="#f4f4f6">AWS Access Key ID</text>
+      <text x="240" y="390" fill="#8b8aa6">AKIAIOSFODNN7EXAMPLE (MyApp.app/Config.plist)</text>
+    </g>
+  </g>
+
+  <!-- RIGHT PANEL: Pavise Editorial Report Sheet (matches pavise.app + report.pdf.tera) -->
+  <g transform="translate(766, 0)">
+    <!-- Signature mint hard-offset shadow (from .ev-doc on pavise.app) -->
+    <rect x="7" y="7" width="426" height="427" fill="#28e99f" stroke="#1c1b2a" stroke-width="1.5"/>
+    <!-- Paper sheet -->
+    <rect x="0.75" y="0.75" width="424.5" height="425.5" fill="#f6f6f6" stroke="#1c1b2a" stroke-width="1.5"/>
+
+    <!-- Subtle paper corner registration marks -->
+    <g stroke="#1c1b2a" stroke-opacity="0.28" stroke-width="1">
+      <line x1="7" y1="418" x2="15" y2="418"/><line x1="11" y1="414" x2="11" y2="422"/>
+      <line x1="410" y1="418" x2="418" y2="418"/><line x1="414" y1="414" x2="414" y2="422"/>
+    </g>
+
+    <!-- Inner sheet content (padded 16px from sheet edges: x=16..410, width=394) -->
+    <g transform="translate(16, 15)">
+
+      <!-- ── Navy Cut-Corner Masthead (exact .mast from report.pdf.tera) ── -->
+      <polygon points="0,0 381,0 394,13 394,122 13,122 0,109" fill="#1c1b2a"/>
+
+      <!-- Masthead top bar -->
+      <line x1="0" y1="28" x2="394" y2="28" stroke="#f4f4f6" stroke-opacity="0.16" stroke-width="1"/>
+      <!-- Mini Pavise shield -->
+      <g transform="translate(14, 7) scale(0.11)">
+        <path d="M 50 4 L 88 14 L 83 100 Q 82 108 75 112 L 50 124 L 25 112 Q 18 108 17 100 L 12 14 Z" fill="#ebebeb"/>
+        <path d="M 50 4 L 50 124" stroke="#1c1b2a" stroke-width="6"/>
+        <path d="M 50 36 L 60 47 L 50 58 L 40 47 Z" fill="#14c98a"/>
+      </g>
+      <text x="31" y="18" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9" font-weight="700" letter-spacing="1.8" fill="#ebebeb">PAVISE</text>
+      <text x="86" y="18" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8.5" letter-spacing="1.2" fill="#f4f4f6" fill-opacity="0.58">[ IOS SECURITY REPORT ]</text>
+      <text x="374" y="18" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8" letter-spacing="0.8" fill="#f4f4f6" fill-opacity="0.5">418ms</text>
+
+      <!-- Masthead main: left app identity -->
+      <circle cx="18" cy="46" r="2.8" fill="#28e99f"/>
+      <circle cx="18" cy="46" r="5.5" fill="#28e99f" fill-opacity="0.22"/>
+      <text x="29" y="49" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8" letter-spacing="1.4" fill="#f4f4f6" fill-opacity="0.62">STATIC ANALYSIS · IPA</text>
+      <text x="14" y="79" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="800" letter-spacing="-0.6" fill="#ebebeb">MyApp</text>
+      <text x="15" y="97" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#f4f4f6" fill-opacity="0.86">com.example.myapp</text>
+      <text x="15" y="111" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="9.5" fill="#f4f4f6" fill-opacity="0.55">v4.2.0 · arm64 · 18.4 MB</text>
+
+      <!-- Masthead main: right grade column -->
+      <line x1="292" y1="40" x2="292" y2="112" stroke="#f4f4f6" stroke-opacity="0.16" stroke-width="1"/>
+      <text x="380" y="48" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8" letter-spacing="1.5" fill="#f4f4f6" fill-opacity="0.58">GRADE</text>
+      <text x="380" y="92" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="46" font-weight="800" fill="#14c98a">B</text>
+      <text x="380" y="111" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#f4f4f6">82<tspan font-size="8.5" font-weight="400" fill="#f4f4f6" fill-opacity="0.55"> / 100</tspan></text>
+
+      <!-- ── Stats Row (exact .stats from report.pdf.tera, 5 equal cells) ── -->
+      <g transform="translate(0, 122)">
+        <rect x="0" y="0" width="394" height="46" fill="#dcdce0"/>
+        <!-- Cell 1: High -->
+        <rect x="1" y="0" width="77.6" height="45" fill="#fbfbfb"/>
+        <rect x="1" y="42" width="77.6" height="3" fill="#e5443d"/>
+        <text x="39.8" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#e5443d">2</text>
+        <text x="39.8" y="36" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="7.5" letter-spacing="1.2" fill="#1c1b2a" fill-opacity="0.62">HIGH</text>
+
+        <!-- Cell 2: Warning -->
+        <rect x="79.6" y="0" width="77.6" height="45" fill="#fbfbfb"/>
+        <rect x="79.6" y="42" width="77.6" height="3" fill="#d98200"/>
+        <text x="118.4" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#d98200">2</text>
+        <text x="118.4" y="36" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="7.5" letter-spacing="1.2" fill="#1c1b2a" fill-opacity="0.62">WARN</text>
+
+        <!-- Cell 3: Info -->
+        <rect x="158.2" y="0" width="77.6" height="45" fill="#fbfbfb"/>
+        <rect x="158.2" y="42" width="77.6" height="3" fill="#2f74e0"/>
+        <text x="197" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#2f74e0">3</text>
+        <text x="197" y="36" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="7.5" letter-spacing="1.2" fill="#1c1b2a" fill-opacity="0.62">INFO</text>
+
+        <!-- Cell 4: Secrets -->
+        <rect x="236.8" y="0" width="77.6" height="45" fill="#fbfbfb"/>
+        <text x="275.6" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#1c1b2a">1</text>
+        <text x="275.6" y="36" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="7.5" letter-spacing="1.2" fill="#1c1b2a" fill-opacity="0.62">SECRETS</text>
+
+        <!-- Cell 5: Trackers -->
+        <rect x="315.4" y="0" width="77.6" height="45" fill="#fbfbfb"/>
+        <text x="354.2" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#1c1b2a">2</text>
+        <text x="354.2" y="36" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="7.5" letter-spacing="1.2" fill="#1c1b2a" fill-opacity="0.62">TRACKERS</text>
+      </g>
+
+      <!-- ── Binary Protections (exact .prot hairline grid + square icons) ── -->
+      <g transform="translate(0, 186)">
+        <text x="0" y="0" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8.5" font-weight="600" letter-spacing="1.4" fill="#1c1b2a" fill-opacity="0.62"><tspan fill="#14c98a">▸ </tspan>BINARY PROTECTIONS</text>
+        <text x="394" y="0" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8" fill="#1c1b2a" fill-opacity="0.45">Mach-O arm64</text>
+
+        <rect x="0" y="9" width="394" height="59" fill="#dcdce0"/>
+        <!-- Row 1 -->
+        <rect x="1" y="10" width="130" height="28" fill="#fbfbfb"/>
+        <rect x="10" y="17" width="14" height="14" fill="#28e99f"/>
+        <text x="17" y="27.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="800" fill="#1c1b2a">✓</text>
+        <text x="32" y="27.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#1c1b2a">PIE</text>
+
+        <rect x="132" y="10" width="130" height="28" fill="#fbfbfb"/>
+        <rect x="141" y="17" width="14" height="14" fill="#28e99f"/>
+        <text x="148" y="27.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="800" fill="#1c1b2a">✓</text>
+        <text x="163" y="27.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#1c1b2a">ARC</text>
+
+        <rect x="263" y="10" width="130" height="28" fill="#fbfbfb"/>
+        <rect x="272" y="17" width="14" height="14" fill="#28e99f"/>
+        <text x="279" y="27.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="800" fill="#1c1b2a">✓</text>
+        <text x="294" y="27.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#1c1b2a">Stack Canaries</text>
+
+        <!-- Row 2 -->
+        <rect x="1" y="39" width="130" height="28" fill="#fbfbfb"/>
+        <rect x="10" y="46" width="14" height="14" fill="#28e99f"/>
+        <text x="17" y="56.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="800" fill="#1c1b2a">✓</text>
+        <text x="32" y="56.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#1c1b2a">NX Stack</text>
+
+        <rect x="132" y="39" width="130" height="28" fill="#fbfbfb"/>
+        <rect x="141" y="46" width="14" height="14" fill="#28e99f"/>
+        <text x="148" y="56.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="800" fill="#1c1b2a">✓</text>
+        <text x="163" y="56.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="500" fill="#1c1b2a">RPATH</text>
+
+        <rect x="263" y="39" width="130" height="28" fill="#fbfbfb"/>
+        <rect x="272" y="46" width="14" height="14" fill="#e5443d"/>
+        <text x="279" y="56.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="800" fill="#ffffff">✗</text>
+        <text x="294" y="56.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#e5443d">Encrypted</text>
+      </g>
+
+      <!-- ── OWASP Mobile Top 10 (exact .owasp 5x2 grid with colored top bars) ── -->
+      <g transform="translate(0, 274)">
+        <text x="0" y="0" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8.5" font-weight="600" letter-spacing="1.4" fill="#1c1b2a" fill-opacity="0.62"><tspan fill="#14c98a">▸ </tspan>OWASP MOBILE TOP 10</text>
+        <text x="394" y="0" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8" fill="#1c1b2a" fill-opacity="0.45">MASVS v2 · CWE</text>
+
+        <rect x="0" y="9" width="394" height="63" fill="#dcdce0"/>
+        <!-- Row 1: M1..M5 (each cell 77.6px wide) -->
+        <!-- M1: High (1) -->
+        <rect x="1" y="10" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="1" y="10" width="77.6" height="3" fill="#e5443d"/>
+        <text x="9" y="29" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1c1b2a">M1</text>
+        <text x="70" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#1c1b2a">1</text>
+
+        <!-- M2: Clean (0) -->
+        <rect x="79.6" y="10" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="79.6" y="10" width="77.6" height="3" fill="#e0e0e4"/>
+        <text x="87.6" y="29" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#1c1b2a" fill-opacity="0.38">M2</text>
+        <text x="148.6" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1c1b2a" fill-opacity="0.32">0</text>
+
+        <!-- M3: High (1) -->
+        <rect x="158.2" y="10" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="158.2" y="10" width="77.6" height="3" fill="#e5443d"/>
+        <text x="166.2" y="29" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1c1b2a">M3</text>
+        <text x="227.2" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#1c1b2a">1</text>
+
+        <!-- M4: Clean (0) -->
+        <rect x="236.8" y="10" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="236.8" y="10" width="77.6" height="3" fill="#e0e0e4"/>
+        <text x="244.8" y="29" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#1c1b2a" fill-opacity="0.38">M4</text>
+        <text x="305.8" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1c1b2a" fill-opacity="0.32">0</text>
+
+        <!-- M5: Warn (1) -->
+        <rect x="315.4" y="10" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="315.4" y="10" width="77.6" height="3" fill="#d98200"/>
+        <text x="323.4" y="29" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1c1b2a">M5</text>
+        <text x="384.4" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#1c1b2a">1</text>
+
+        <!-- Row 2: M6..M10 -->
+        <!-- M6: Warn (1) -->
+        <rect x="1" y="41" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="1" y="41" width="77.6" height="3" fill="#d98200"/>
+        <text x="9" y="60" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1c1b2a">M6</text>
+        <text x="70" y="61" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#1c1b2a">1</text>
+
+        <!-- M7: Info (2) -->
+        <rect x="79.6" y="41" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="79.6" y="41" width="77.6" height="3" fill="#2f74e0"/>
+        <text x="87.6" y="60" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1c1b2a">M7</text>
+        <text x="148.6" y="61" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#1c1b2a">2</text>
+
+        <!-- M8: Info (1) -->
+        <rect x="158.2" y="41" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="158.2" y="41" width="77.6" height="3" fill="#2f74e0"/>
+        <text x="166.2" y="60" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#1c1b2a">M8</text>
+        <text x="227.2" y="61" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="800" fill="#1c1b2a">1</text>
+
+        <!-- M9: Clean (0) -->
+        <rect x="236.8" y="41" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="236.8" y="41" width="77.6" height="3" fill="#e0e0e4"/>
+        <text x="244.8" y="60" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#1c1b2a" fill-opacity="0.38">M9</text>
+        <text x="305.8" y="61" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1c1b2a" fill-opacity="0.32">0</text>
+
+        <!-- M10: Clean (0) -->
+        <rect x="315.4" y="41" width="77.6" height="30" fill="#fbfbfb"/>
+        <rect x="315.4" y="41" width="77.6" height="3" fill="#e0e0e4"/>
+        <text x="323.4" y="60" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600" fill="#1c1b2a" fill-opacity="0.38">M10</text>
+        <text x="384.4" y="61" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#1c1b2a" fill-opacity="0.32">0</text>
+      </g>
+
+      <!-- ── Export Footer Strip ── -->
+      <g transform="translate(0, 362)">
+        <line x1="0" y1="0" x2="394" y2="0" stroke="#1c1b2a" stroke-opacity="0.14" stroke-width="1"/>
+        <text x="0" y="23" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="8.5" font-weight="600" letter-spacing="1.4" fill="#1c1b2a" fill-opacity="0.62"><tspan fill="#14c98a">▸ </tspan>EXPORT</text>
+
+        <g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600" letter-spacing="0.8">
+          <rect x="130" y="8" width="58" height="22" fill="#fbfbfb" stroke="#1c1b2a" stroke-opacity="0.24"/>
+          <text x="159" y="22.5" text-anchor="middle" fill="#1c1b2a">JSON</text>
+
+          <rect x="196" y="8" width="66" height="22" fill="#fbfbfb" stroke="#1c1b2a" stroke-opacity="0.24"/>
+          <text x="229" y="22.5" text-anchor="middle" fill="#1c1b2a">SARIF</text>
+
+          <rect x="270" y="8" width="58" height="22" fill="#fbfbfb" stroke="#1c1b2a" stroke-opacity="0.24"/>
+          <text x="299" y="22.5" text-anchor="middle" fill="#1c1b2a">HTML</text>
+
+          <rect x="336" y="8" width="58" height="22" fill="#1c1b2a"/>
+          <text x="365" y="22.5" text-anchor="middle" fill="#28e99f">PDF</text>
+        </g>
+      </g>
+
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 230" width="1200" height="230" role="img" aria-label="Benchmark: Pavise is median 26x faster than MobSF across 32 open-source iOS apps">
+  <defs>
+    <linearGradient id="bench-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1c1b2a"/>
+      <stop offset="100%" stop-color="#161524"/>
+    </linearGradient>
+    <linearGradient id="mint-bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#14c98a"/>
+      <stop offset="100%" stop-color="#28e99f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Card -->
+  <rect x="0.5" y="0.5" width="1199" height="229" rx="14" fill="url(#bench-bg)" stroke="#34334b" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="30" y="36" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="11" font-weight="600" letter-spacing="1.8" fill="#28e99f">[ SPEED BENCHMARK · 32 OPEN-SOURCE IPAS · 2.6 GB ]</text>
+  <text x="1170" y="36" text-anchor="end" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b8aa6">Apple M5 · Offline cold runs · Lower is better</text>
+  <line x1="30" y1="50" x2="1170" y2="50" stroke="#2f2e45" stroke-width="1"/>
+
+  <!-- LEFT: Bar Charts (x=30..845) -->
+  <!-- Metric 1: Median per app -->
+  <g>
+    <text x="30" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e8e8f0">Median scan time per app</text>
+
+    <!-- Pavise bar (0.47 / 12.1 * 620 = 24px) -->
+    <text x="30" y="103" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#28e99f">Pavise</text>
+    <rect x="112" y="90" width="620" height="16" rx="4" fill="#252438"/>
+    <rect x="112" y="90" width="24" height="16" rx="4" fill="url(#mint-bar)"/>
+    <text x="146" y="103" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#28e99f">0.47 s</text>
+
+    <!-- MobSF bar (12.1 / 12.1 * 620 = 620px) -->
+    <text x="30" y="127" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#8b8aa6">MobSF</text>
+    <rect x="112" y="114" width="620" height="16" rx="4" fill="#474563"/>
+    <text x="744" y="127" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#b8b7cc">12.1 s</text>
+  </g>
+
+  <!-- Metric 2: Total 32 apps -->
+  <g>
+    <text x="30" y="160" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#e8e8f0">Full 32-app corpus (2.6 GB total)</text>
+
+    <!-- Pavise bar (36 / 836 * 620 = 27px) -->
+    <text x="30" y="185" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#28e99f">Pavise</text>
+    <rect x="112" y="172" width="620" height="16" rx="4" fill="#252438"/>
+    <rect x="112" y="172" width="27" height="16" rx="4" fill="url(#mint-bar)"/>
+    <text x="149" y="185" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#28e99f">36 s</text>
+
+    <!-- MobSF bar (836 / 836 * 620 = 620px) -->
+    <text x="30" y="209" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#8b8aa6">MobSF</text>
+    <rect x="112" y="196" width="620" height="16" rx="4" fill="#474563"/>
+    <text x="744" y="209" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#b8b7cc">836 s (13m 56s)</text>
+  </g>
+
+  <!-- Vertical separator -->
+  <line x1="905" y1="68" x2="905" y2="210" stroke="#2f2e45" stroke-width="1"/>
+
+  <!-- RIGHT: Hero Stat Callouts -->
+  <g transform="translate(935, 68)">
+    <text x="0" y="54" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="60" font-weight="800" letter-spacing="-2" fill="#28e99f">26×</text>
+    <text x="0" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f4f4f6">median speedup</text>
+    <text x="0" y="97" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b8aa6">range 7–81× per app</text>
+
+    <line x1="0" y1="112" x2="235" y2="112" stroke="#2f2e45" stroke-width="1"/>
+
+    <text x="0" y="135" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12" fill="#b8b7cc"><tspan fill="#28e99f" font-weight="700">23 / 32</tspan> apps under 1s</text>
+    <text x="0" y="153" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="11" fill="#8b8aa6">vs. 0 / 32 for MobSF</text>
+  </g>
+</svg>

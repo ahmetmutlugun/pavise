@@ -1,70 +1,79 @@
-# Pavise
+<p align="center">
+  <a href="https://pavise.app">
+    <img src="docs/assets/banner.svg" alt="Pavise — Sub-second static security analysis for iOS IPA files" width="100%">
+  </a>
+</p>
 
-[![Crates.io](https://img.shields.io/crates/v/pavise-cli)](https://crates.io/crates/pavise-cli)
-[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue)](LICENSE)
-[![CI](https://github.com/ahmetmutlugun/pavise/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmetmutlugun/pavise/actions/workflows/ci.yml)
-[![Docker](https://img.shields.io/badge/docker-ghcr.io-blue)](https://ghcr.io/ahmetmutlugun/pavise)
+<p align="center">
+  <a href="https://pavise.app"><img src="https://img.shields.io/badge/web%20scanner-pavise.app-28e99f?style=flat-square&labelColor=1c1b2a" alt="Web Scanner"></a>
+  <a href="https://crates.io/crates/pavise-cli"><img src="https://img.shields.io/crates/v/pavise-cli?style=flat-square&labelColor=1c1b2a" alt="Crates.io"></a>
+  <a href="https://github.com/ahmetmutlugun/pavise/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ahmetmutlugun/pavise/ci.yml?style=flat-square&labelColor=1c1b2a&label=CI" alt="CI"></a>
+  <a href="https://ghcr.io/ahmetmutlugun/pavise"><img src="https://img.shields.io/badge/docker-ghcr.io-71adff?style=flat-square&labelColor=1c1b2a" alt="Docker"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MPL--2.0-8b8aa6?style=flat-square&labelColor=1c1b2a" alt="License: MPL-2.0"></a>
+</p>
 
-Fast static security analysis for iOS IPA files. Sub-second scans with comprehensive coverage.
+<p align="center">
+  Inspect any iOS <code>.ipa</code> for hardcoded secrets, binary weaknesses, privacy manifest gaps, tracker SDKs, and distrusted root CAs — in under a second.<br>
+  Try it with zero setup at <a href="https://pavise.app"><strong>pavise.app</strong></a>, or run locally and in CI.
+</p>
 
-## Quick Start
+<p align="center">
+  <img src="docs/assets/cli-preview.svg" alt="Pavise CLI output and security report snapshot" width="100%">
+</p>
+
+### What It Catches
+
+| Layer | Coverage |
+|---|---|
+| **Binary protections** | PIE, NX, ARC, encryption, RPATH, stack canaries |
+| **Secrets & keys** | 29 patterns (AWS, GCP, Azure, GitHub, Stripe, Slack, OpenAI, …) |
+| **Risky iOS APIs** | 24 dangerous APIs, attributed to app code vs. third-party SDKs |
+| **Trust stores & certs** | Bundled distrusted/compromised CAs (e.g. eMudhra), weak EC keys, SPKI pins ([details](docs/trust-store-checks.md)) |
+| **App Store privacy** | Missing `PrivacyInfo.xcprivacy`, ITMS-91053 / ITMS-91061 checks ([details](docs/app-store-privacy.md)) |
+| **Trackers & supply chain** | 19 analytics/ad SDKs, framework inventory, end-of-life libraries |
+| **Manifest & network** | `Info.plist`, entitlements, provisioning profiles, optional DNS/GeoIP (`--network`) |
+
+<p align="center">
+  <a href="docs/mobsf-comparison.md">
+    <img src="docs/assets/benchmark.svg" alt="Pavise vs MobSF speed benchmark: median 0.47s vs 12.1s (26x faster)" width="100%">
+  </a>
+</p>
+
+---
+
+## Install
 
 ```bash
-# Install (macOS and Linux, arm64 and x86_64)
+# Homebrew (macOS & Linux, arm64 / x86_64)
 brew install ahmetmutlugun/tap/pavise
 
-# Scan
-pavise app.ipa
-
-# HTML report
-pavise app.ipa --format html -o report.html
-```
-
-Without Homebrew, the install script downloads the prebuilt binary for your platform and verifies
-its checksum (installs to `/usr/local/bin`; set `PAVISE_INSTALL_DIR` to change it):
-
-```bash
+# Prebuilt binary (verifies checksum; override path with PAVISE_INSTALL_DIR)
 curl -fsSL https://raw.githubusercontent.com/ahmetmutlugun/pavise/main/install.sh | sh
-```
 
-Binaries for each release are on the [releases page](https://github.com/ahmetmutlugun/pavise/releases).
-To build from source (Rust 1.88+): `cargo install --locked pavise-cli` (the crate is `pavise-cli`; the command is `pavise`).
-PDF output (`--format pdf`) needs Chrome or Chromium installed.
+# From source (Rust 1.88+)
+cargo install --locked pavise-cli
 
-Or use Docker (linux/amd64 and linux/arm64; the image also serves the web UI by default):
-
-```bash
+# Docker (CLI or default web UI server)
 docker run --rm -v "$PWD:/work" ghcr.io/ahmetmutlugun/pavise pavise /work/app.ipa
 ```
 
-## What It Checks
+Prebuilt release tarballs are also on the [releases page](https://github.com/ahmetmutlugun/pavise/releases).
 
-| Category | Examples |
-|----------|----------|
-| Binary protections | NX, PIE, ARC, encryption, RPATH, stack canaries |
-| Manifest analysis | Info.plist, entitlements, provisioning profiles |
-| Secret detection | 29 patterns — AWS, GCP, Azure, GitHub, Stripe, Slack, OpenAI, etc. |
-| Dangerous APIs | 24 risky iOS APIs (strcpy, NSLog, weak hashes, etc.), attributed to app code vs. dependencies |
-| Tracker detection | 19 advertising/analytics SDKs |
-| Trust stores & keys | Bundled root CA stores (PEM, DER, and keys compiled into binaries) that trust compromised or distrusted CAs, e.g. the 2026 eMudhra intermediates; pins on those keys; EC keys with tiny private scalars ([details](docs/trust-store-checks.md)) |
-| Privacy manifests | Missing `PrivacyInfo.xcprivacy`, undeclared required-reason APIs (ITMS-91053), Apple-listed SDKs without their own manifest (ITMS-91061) |
-| Supply chain | Framework inventory; end-of-life detection for OpenSSL, FFmpeg, Qt, Unity, Python, jQuery and more ([endoflife.date](https://endoflife.date) data) |
-| Network intel | DNS resolution and IP geolocation (`--network`) |
-
-## Output Formats
-
-JSON (default), SARIF 2.1.0, HTML, and PDF. OWASP-based 0–100 scoring with A–F grades.
+## Run
 
 ```bash
-pavise app.ipa --format sarif -o report.sarif   # IDE / GitHub Code Scanning
-pavise app.ipa --format pdf -o report.pdf
-pavise app.ipa --baseline previous.json          # Diff against previous scan
-pavise app.ipa --min-severity high               # Filter by severity
-pavise app.ipa --explain QS-BIN-001              # Explain a finding
-pavise app.ipa --quiet                           # Score line only
+pavise app.ipa                                  # Terminal summary + JSON to stdout
+pavise app.ipa --format html -o report.html     # Standalone HTML report
+pavise app.ipa --format sarif -o report.sarif   # GitHub Code Scanning / IDE
+pavise app.ipa --format pdf -o report.pdf       # PDF summary (needs Chrome/Chromium)
+pavise app.ipa --baseline prev.json             # Diff new & fixed findings
+pavise app.ipa --min-severity high --quiet      # Score line only
+pavise app.ipa --explain QS-BIN-001             # Detailed remediation for one finding
 ```
 
-## CI/CD
+Exit codes: `0` clean · `1` high-severity findings · `2` scan or CLI error.
+
+## GitHub Actions
 
 ```yaml
 - uses: ahmetmutlugun/pavise/.github/actions/pavise@v0.2.0
@@ -74,25 +83,14 @@ pavise app.ipa --quiet                           # Score line only
     fail-on: high          # high | warning | info | none
 ```
 
-The step writes a grade and severity table to the job summary and exposes `score`, `grade`,
-`findings-count` and `report-path` outputs. Upload the SARIF with `github/codeql-action/upload-sarif`
-to see findings in GitHub Code Scanning. Runs on Linux and macOS runners (x86_64 and arm64).
+Writes a grade table to the job summary and exposes `score`, `grade`, `findings-count`, and `report-path` (upload SARIF via `github/codeql-action/upload-sarif`).
 
-CLI exit codes: `0` clean, `1` high-severity findings, `2` scan error.
+## Docs & Agent Reference
 
-## Custom Rules
+> **Looking for every flag, custom YAML rules, offline GeoIP, or server config?**
+> Read **[`docs/usage.md`](docs/usage.md)** — compact technical reference designed for developers and coding agents.
 
-The default rules in `rules/` (`secrets.yaml`, `ios_apis.yaml`, `trackers.yaml`, `permissions.yaml`) are
-compiled into the binary. `--rules DIR` replaces the whole set, so copy all four files and edit them; a
-missing or unparseable file is a scan error (exit 2). Secret rules look like:
-
-```yaml
-- id: QS-SEC-002
-  title: "AWS Access Key ID"
-  pattern: "AKIA[0-9A-Z]{16}"
-  severity: high          # high | warning | info
-  category: secrets
-```
+Additional guides: [trust-store checks](docs/trust-store-checks.md) · [App Store privacy](docs/app-store-privacy.md) · [MobSF benchmark](docs/mobsf-comparison.md) · [web server](docs/server.md)
 
 ## License
 
