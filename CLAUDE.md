@@ -23,7 +23,7 @@ Fast iOS IPA static security analyzer
 
 ## Benchmarks
 
-- [MobSF comparison](docs/mobsf-comparison.md): 32-app corpus timing, median 26× faster (2026-10-26); accuracy on DVIA (2026-05-22)
+- [MobSF comparison](docs/mobsf-comparison.md): 32-app corpus timing, median 26× faster (2026-10-26)
 - [EOL library detection](docs/eol-data.md): banner-based library versions, endoflife.date snapshots in `data/eol/`, weekly refresh (2026-09-25)
 - [App Store privacy checks](docs/app-store-privacy.md): privacy manifest rules QS-PRIV-001…003 (ITMS-91053/91061), Apple SDK list, coverage gaps (2026-10-26)
 - [Trust-store checks](docs/trust-store-checks.md): bundled root stores, pins and weak EC keys QS-CERT-003…007 (eMudhra compromise, distrusted CAs), sourced `data/distrusted_cas.tsv` (2026-10-26)
@@ -31,7 +31,6 @@ Fast iOS IPA static security analyzer
 
 ## Plans
 
-- [Backend remediation plan](docs/remediation-plan.md): scoring, false positives, server hardening, gaps (2026-09-24)
 - [Deferred detection gaps](docs/detection-gaps.md): CCCrypt call-site analysis (CRYPTO-001…006), hash-based pinning (API-023) (2026-09-25)
 - [Releasing](docs/releasing.md): tag → binaries + checksums, Homebrew tap, crates.io `pavise-cli`, Action asset names (2026-10-23)
 - [Railway deploy](docs/deploy-railway.md): config, env sizing, CPU/memory measurements (2026-09-25)
