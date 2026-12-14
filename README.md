@@ -21,6 +21,13 @@
   <img src="docs/assets/cli-preview.svg" alt="Pavise CLI output and security report snapshot" width="100%">
 </p>
 
+### Why Pavise
+
+- **Private by default.** The CLI runs fully offline; your IPA never leaves your machine unless you pass `--network`. On [pavise.app](https://pavise.app) there's no account, the upload is deleted when the scan ends, and the report lives in memory for an hour.
+- **Fast.** Median 0.47 s per app vs 12.1 s for MobSF on 32 open-source IPAs ([benchmark](docs/mobsf-comparison.md)). One static binary, no Docker or Python setup.
+- **Built for CI.** SARIF for GitHub Code Scanning, a ready GitHub Action, baselines to diff new vs fixed findings, and exit codes you can gate a build on.
+- **Catches App Store rejections early.** Flags missing privacy manifests (ITMS-91053 / ITMS-91061) before App Review does.
+
 ### What It Catches
 
 | Layer | Coverage |
@@ -91,6 +98,10 @@ Writes a grade table to the job summary and exposes `score`, `grade`, `findings-
 > Read **[`docs/usage.md`](docs/usage.md)** — compact technical reference designed for developers and coding agents.
 
 Additional guides: [trust-store checks](docs/trust-store-checks.md) · [App Store privacy](docs/app-store-privacy.md) · [MobSF benchmark](docs/mobsf-comparison.md) · [web server](docs/server.md)
+
+## Contributing
+
+Bug reports, false positives and new secret patterns are welcome as [issues](https://github.com/ahmetmutlugun/pavise/issues). If Pavise saved you a MobSF run or an App Store rejection, a ⭐ helps other iOS developers find it.
 
 ## License
 
