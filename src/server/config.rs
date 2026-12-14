@@ -50,6 +50,11 @@ pub struct Config {
     pub trusted_proxies: Vec<Cidr>,
     /// `PAVISE_EDGE_SECRET`: required on a request before `CF-Connecting-IP` is believed.
     pub edge_secret: Option<EdgeSecret>,
+    /// Directory for opt-in kept reports. Env: `PAVISE_KEEP_DIR`. Unset turns
+    /// the feature off (the scan page hides the checkbox). Put it on a volume.
+    pub keep_dir: Option<PathBuf>,
+    /// Days a kept report lives. Env: `PAVISE_KEEP_DAYS` (default: 365).
+    pub keep_days: u64,
 }
 
 impl Config {
@@ -102,6 +107,12 @@ impl Config {
             .ok()
             .and_then(|v| EdgeSecret::new(&v));
 
+        let keep_days = parse_nonzero_u64("PAVISE_KEEP_DAYS", 365, &mut errors);
+        let keep_dir = std::env::var("PAVISE_KEEP_DIR")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(PathBuf::from);
+
         let upload_dir = std::env::var("PAVISE_UPLOAD_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| std::env::temp_dir().join("pavise-uploads"));
@@ -115,6 +126,15 @@ impl Config {
                 "Cannot create upload directory '{}': {e}",
                 upload_dir.display()
             )]);
+        }
+
+        if let Some(dir) = &keep_dir {
+            if let Err(e) = std::fs::create_dir_all(dir) {
+                return Err(vec![format!(
+                    "Cannot create kept-report directory '{}': {e}",
+                    dir.display()
+                )]);
+            }
         }
 
         let cfg = Config {
@@ -133,6 +153,8 @@ impl Config {
             body_timeout: Duration::from_secs(body_timeout_secs),
             trusted_proxies,
             edge_secret,
+            keep_dir,
+            keep_days,
         };
 
         tracing::info!(
@@ -145,6 +167,8 @@ impl Config {
             max_in_flight_mb = cfg.max_in_flight_bytes / (1024 * 1024),
             trusted_proxies = cfg.trusted_proxies.len(),
             edge_secret = cfg.edge_secret.is_some(),
+            keep_reports = cfg.keep_dir.is_some(),
+            keep_days = cfg.keep_days,
             dist_dir = %cfg.dist_dir.display(),
             upload_dir = %cfg.upload_dir.display(),
             "Pavise server configuration resolved"
@@ -173,6 +197,8 @@ impl Config {
             body_timeout: Duration::from_secs(30),
             trusted_proxies: Vec::new(),
             edge_secret: None,
+            keep_dir: None,
+            keep_days: 365,
         }
     }
 }

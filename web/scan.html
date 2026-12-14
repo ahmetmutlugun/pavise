@@ -45,6 +45,7 @@
         </script>
 
         <meta name="pavise-max-upload-bytes" content="__PAVISE_MAX_UPLOAD_BYTES__" />
+        <meta name="pavise-keep-days" content="__PAVISE_KEEP_DAYS__" />
 
         <title>Scan iOS IPA — Pavise Security Analyzer</title>
 
@@ -153,6 +154,11 @@
                                         <div class="file-name" id="file-name"></div>
                                     </div>
 
+                                    <label class="keep-opt" id="keep-opt" hidden>
+                                        <input type="checkbox" id="keep-report" />
+                                        <span><strong>Keep this report for <span id="keep-days">365</span> days</strong> so you can reopen it later. The IPA is still deleted. We keep the report, which includes the app's name, bundle ID and file hash, and you get a code to delete it any time.</span>
+                                    </label>
+
                                     <div class="controls">
                                         <button class="btn-scan" type="submit" id="submit-btn">Scan</button>
                                         <button class="btn-cancel" type="button" id="cancel-btn" hidden>Cancel</button>
@@ -220,7 +226,8 @@
                                     <h2>What happens to your file</h2>
                                     <ul class="about-facts">
                                         <li>The IPA is deleted from the server when the scan finishes, including when it fails.</li>
-                                        <li>The result is kept in memory for one hour so you can reopen it or download the PDF and JSON reports. After that it's gone.</li>
+                                        <li>The result is kept in memory for one hour so you can reopen it or download the PDF and JSON reports. After that it's gone, unless you tick <em>Keep this report</em>.</li>
+                                        <li>A kept report is saved on the server until its expiry date shown with the result, then deleted. It holds the findings and the app's name, bundle ID, version and file hash, never the IPA. Anyone who has its scan ID (part of its download links) can open it, so share those links with care. Delete it any time with its deletion code.</li>
                                         <li>Scan history lives in your browser's local storage, not on the server.</li>
                                         <li>The web scanner makes no network lookups for your app. DNS, geolocation and CVE queries run only in the CLI, with <code>--network</code>.</li>
                                     </ul>

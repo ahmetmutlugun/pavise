@@ -43,6 +43,25 @@ const CHUNK_MAX_RETRIES = 3;
 /** Busy (503) scan responses are retried for up to about a minute. */
 const BUSY_MAX_RETRIES = 20;
 
+/** Days a kept report lives; 0 when the server has report keeping off. */
+const KEEP_DAYS = (() => {
+    const v = document.querySelector('meta[name="pavise-keep-days"]')?.getAttribute("content");
+    const n = v ? Number(v) : NaN;
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+})();
+const keepOpt = $("keep-opt");
+const keepBox = $<HTMLInputElement>("keep-report");
+if (KEEP_DAYS > 0) {
+    $("keep-days").textContent = String(KEEP_DAYS);
+    keepOpt.hidden = false;
+}
+
+/** A report the server agreed to keep: its expiry and one-time deletion code. */
+interface KeptInfo {
+    until: number;
+    token: string;
+}
+
 const MAX_UPLOAD_BYTES = (() => {
     const v = document
         .querySelector('meta[name="pavise-max-upload-bytes"]')
@@ -410,7 +429,11 @@ async function upload(file: File, signal: AbortSignal): Promise<string> {
 }
 
 /** Ask the server to scan an uploaded file; retries while it is busy. */
-async function runScan(uploadId: string, signal: AbortSignal): Promise<string> {
+async function runScan(
+    uploadId: string,
+    keep: boolean,
+    signal: AbortSignal,
+): Promise<{ html: string; kept: KeptInfo | null }> {
     const started = performance.now();
     let waitNote = "";
     const tick = () =>
@@ -423,9 +446,10 @@ async function runScan(uploadId: string, signal: AbortSignal): Promise<string> {
     const timer = setInterval(tick, 100);
     try {
         for (let attempt = 1; ; attempt++) {
-            const res = await fetch(`/api/upload/${uploadId}/scan`, { method: "POST", signal });
+            const url = `/api/upload/${uploadId}/scan` + (keep ? "?keep=1" : "");
+            const res = await fetch(url, { method: "POST", signal });
             const body = await res.text();
-            if (res.ok) return body;
+            if (res.ok) return { html: body, kept: keptFrom(res) };
             if (res.status !== 503 || attempt > BUSY_MAX_RETRIES) {
                 throw new HttpError(responseMessage(body, res.status), res.status);
             }
@@ -443,6 +467,13 @@ async function runScan(uploadId: string, signal: AbortSignal): Promise<string> {
     }
 }
 
+/** The kept-report headers, present only when the server saved the report. */
+function keptFrom(res: Response): KeptInfo | null {
+    const token = res.headers.get("X-Pavise-Delete-Token");
+    const until = Number(res.headers.get("X-Pavise-Kept-Until"));
+    return token && Number.isFinite(until) && until > 0 ? { token, until: until * 1000 } : null;
+}
+
 // ── Form submission ──
 let scanInProgress = false;
 let activeAbort: AbortController | null = null;
@@ -453,6 +484,7 @@ function setBusy(busy: boolean) {
     scanInProgress = busy;
     submitBtn.disabled = busy;
     fileInput.disabled = busy;
+    keepBox.disabled = busy;
     dropZone.classList.toggle("busy", busy);
     cancelBtn.hidden = !busy;
     results.classList.toggle("is-stale", busy);
@@ -489,10 +521,14 @@ $("scan-form").addEventListener("submit", async (e) => {
         step = "analyse";
         setStep("analyse", "active");
         setPageState("analysing", "Analysing");
-        const html = await runScan(uploadId, ctrl.signal);
+        const keep = KEEP_DAYS > 0 && keepBox.checked;
+        const { html, kept } = await runScan(uploadId, keep, ctrl.signal);
         setStep("analyse", "done");
         step = "results";
-        showResult(html, true);
+        showResult(html, true, kept);
+        if (keep && !kept && results.querySelector(".rs")) {
+            showAlert("The report couldn't be kept on the server. It's available for 1 hour as usual.");
+        }
         setStep("results", "done");
         const rs = results.querySelector<HTMLElement>(".rs");
         const cached = !!rs?.querySelector(".rs-cached");
@@ -529,7 +565,7 @@ $("scan-form").addEventListener("submit", async (e) => {
 });
 
 // ── Results ──
-function showResult(html: string, fresh: boolean) {
+function showResult(html: string, fresh: boolean, kept: KeptInfo | null = null) {
     results.innerHTML = sanitizeHtml(html);
     const rs = results.querySelector<HTMLElement>(".rs");
     if (!rs) {
@@ -544,7 +580,9 @@ function showResult(html: string, fresh: boolean) {
         grade: rs.dataset.grade || "?",
         score: rs.dataset.score || "0",
         ts: Date.now(),
+        ...(kept ? { keptUntil: kept.until, token: kept.token } : {}),
     };
+    if (kept) showKeptNotice(rs, entry.id, kept);
     setScanHeading(entry.name, `${entry.name} · Grade ${entry.grade} — Pavise`);
     setPageState("done", `Scan complete · Grade ${entry.grade}`);
     if (fresh && entry.id) addToHistory(entry);
@@ -630,6 +668,45 @@ async function download(link: HTMLAnchorElement) {
     }
 }
 
+// ── Kept reports ──
+function showKeptNotice(rs: HTMLElement, id: string, kept: KeptInfo) {
+    const note = document.createElement("div");
+    note.className = "rs-kept";
+    const until = new Date(kept.until).toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+    });
+    note.innerHTML = `Kept on the server until <strong>${escapeHtml(until)}</strong>. Deletion code: <code>${escapeHtml(kept.token)}</code><button type="button">Delete now</button> <span class="rs-kept-status" role="status" aria-live="polite"></span>`;
+    const btn = note.querySelector("button")!;
+    const status = note.querySelector<HTMLElement>(".rs-kept-status")!;
+    btn.addEventListener("click", async () => {
+        if (!confirm("Delete this report from the server? This can't be undone.")) return;
+        btn.disabled = true;
+        status.classList.remove("error");
+        status.textContent = "Deleting…";
+        try {
+            const res = await fetch("/api/scan/" + encodeURIComponent(id), {
+                method: "DELETE",
+                headers: { "X-Pavise-Delete-Token": kept.token },
+            });
+            if (res.status === 204 || res.status === 404) {
+                removeFromHistory(id);
+                results.innerHTML =
+                    '<div class="error-card" role="status"><span class="error-msg">Report deleted from the server.</span></div>';
+                setPageState("idle", "Report deleted");
+                return;
+            }
+            throw new Error(responseMessage(await res.text(), res.status));
+        } catch (err) {
+            status.classList.add("error");
+            status.textContent = `Delete failed: ${err instanceof Error ? err.message : String(err)}`;
+            btn.disabled = false;
+        }
+    });
+    rs.prepend(note);
+}
+
 // ── Scan history (localStorage) ──
 interface HistoryEntry {
     id: string;
@@ -639,6 +716,9 @@ interface HistoryEntry {
     ts: number;
     /** Set once the server reported the result gone. */
     expired?: boolean;
+    /** Kept reports: expiry (ms) and the deletion code. */
+    keptUntil?: number;
+    token?: string;
 }
 
 const HISTORY_KEY = "pavise-history";
@@ -659,12 +739,22 @@ function saveHistory(items: HistoryEntry[]) {
 
 function addToHistory(entry: HistoryEntry) {
     // Rescanning the same build (e.g. a cached hit) replaces its old entry.
+    // A kept entry is never replaced, or its deletion code would be lost.
     const same = (h: HistoryEntry) =>
         h.id === entry.id ||
-        (h.name === entry.name && h.grade === entry.grade && h.score === entry.score);
+        (!h.token &&
+            !entry.token &&
+            h.name === entry.name &&
+            h.grade === entry.grade &&
+            h.score === entry.score);
     const items = getHistory().filter((h) => !same(h));
     items.unshift(entry);
     saveHistory(items);
+    renderHistory();
+}
+
+function removeFromHistory(id: string) {
+    saveHistory(getHistory().filter((h) => h.id !== id));
     renderHistory();
 }
 
@@ -673,7 +763,8 @@ function markExpired(id: string) {
     renderHistory();
 }
 
-const isExpired = (h: HistoryEntry) => h.expired || Date.now() - h.ts > RESULT_TTL_MS;
+const isExpired = (h: HistoryEntry) =>
+    h.expired || (h.keptUntil ? Date.now() > h.keptUntil : Date.now() - h.ts > RESULT_TTL_MS);
 
 function formatTimeAgo(ts: number): string {
     const mins = Math.floor((Date.now() - ts) / 60000);
@@ -711,7 +802,13 @@ function renderHistory() {
         const btn = document.createElement("button");
         btn.className = "history-item" + (expired ? " expired" : "");
         btn.dataset.id = item.id;
-        btn.title = expired ? "Result expired on the server (kept for 1 hour)" : "Open this result";
+        btn.title = expired
+            ? item.keptUntil
+                ? "Kept report expired or was deleted"
+                : "Result expired on the server (kept for 1 hour)"
+            : item.keptUntil
+              ? `Kept until ${new Date(item.keptUntil).toLocaleDateString()}`
+              : "Open this result";
         btn.setAttribute(
             "aria-label",
             `Grade ${item.grade}, ${item.name}, scanned ${when}${expired ? ", expired" : ""}`,
@@ -749,7 +846,9 @@ function loadHistoryScan(item: HistoryEntry) {
             const body = await r.text();
             if (r.status === 404) markExpired(item.id);
             if (!r.ok) throw new HttpError(responseMessage(body, r.status), r.status);
-            showResult(body, false);
+            const kept =
+                item.keptUntil && item.token ? { until: item.keptUntil, token: item.token } : null;
+            showResult(body, false, kept);
         })
         .catch((err) => {
             const msg = isAbort(err)

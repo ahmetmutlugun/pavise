@@ -9,7 +9,7 @@ use std::{
 
 use axum::{
     body::{Body, Bytes},
-    extract::{ConnectInfo, Extension, Multipart, Path, State},
+    extract::{ConnectInfo, Extension, Multipart, Path, Query, State},
     http::{header, HeaderMap, Request, StatusCode},
     middleware::Next,
     response::{Html, IntoResponse, Response},
@@ -22,6 +22,7 @@ use tracing::Instrument;
 use uuid::Uuid;
 
 use super::{
+    kept::{self, DeleteOutcome, Kept},
     page_cache,
     proxy::{bypassed_edge, real_ip},
     state::{insert_capped, AppState, RateLimitEntry, UploadSession, UploadSlot},
@@ -93,14 +94,25 @@ pub async fn scan_page(
 /// an oversized file before uploading it.
 const MAX_UPLOAD_PLACEHOLDER: &str = "__PAVISE_MAX_UPLOAD_BYTES__";
 
+/// Replaced with `keep_days`, or `0` when report keeping is off (the scan
+/// page then hides the "Keep this report" option).
+const KEEP_DAYS_PLACEHOLDER: &str = "__PAVISE_KEEP_DAYS__";
+
 async fn serve_html(state: &AppState, name: &str, nonce: &str) -> Response {
     let path = state.config.dist_dir.join(name);
     match tokio::fs::read_to_string(&path).await {
         Ok(html) => {
-            let html = html.replace(
-                MAX_UPLOAD_PLACEHOLDER,
-                &state.config.max_upload_bytes.to_string(),
-            );
+            let keep_days = if state.config.keep_dir.is_some() {
+                state.config.keep_days
+            } else {
+                0
+            };
+            let html = html
+                .replace(
+                    MAX_UPLOAD_PLACEHOLDER,
+                    &state.config.max_upload_bytes.to_string(),
+                )
+                .replace(KEEP_DAYS_PLACEHOLDER, &keep_days.to_string());
             Html(inject_nonce(&html, nonce)).into_response()
         }
         Err(e) => {
@@ -207,7 +219,8 @@ async fn check_rate_limit(state: &AppState, ip: IpAddr) -> Option<Response> {
 
     entry.count += 1;
     if entry.count > max {
-        tracing::warn!(ip = %ip, count = entry.count, limit = max, "Rate limit exceeded");
+        // No IP: logs are kept for 30 days and a count is all that's needed.
+        tracing::warn!(count = entry.count, limit = max, "Rate limit exceeded");
         Some(
             (
                 StatusCode::TOO_MANY_REQUESTS,
@@ -246,14 +259,32 @@ fn busy(state: &AppState) -> Response {
     resp
 }
 
+// ── Scan options ──────────────────────────────────────────────────────────────
+
+/// Query string of the scan endpoints. `?keep=1` opts in to keeping the report
+/// on disk (ignored when `PAVISE_KEEP_DIR` is unset).
+#[derive(serde::Deserialize, Default)]
+pub struct ScanParams {
+    #[serde(default)]
+    keep: Option<String>,
+}
+
+impl ScanParams {
+    fn keep(&self) -> bool {
+        matches!(self.keep.as_deref(), Some("1" | "true" | "yes" | "on"))
+    }
+}
+
 // ── Direct multipart upload ───────────────────────────────────────────────────
 
 pub async fn scan_handler(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(params): Query<ScanParams>,
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Response {
+    let keep = params.keep();
     if let Some(resp) = check_rate_limit(&state, client_ip(&state, addr, &headers)).await {
         return resp;
     }
@@ -346,13 +377,21 @@ pub async fn scan_handler(
     drop(writer);
 
     let hash = hex::encode(hasher.finalize());
-    if let Some(response) = try_cache_hit(&state, &hash, json_response).await {
+    if let Some(response) = try_cache_hit(&state, &hash, json_response, keep).await {
         return response;
     }
     let Some(permit) = try_scan_permit(&state) else {
         return busy(&state);
     };
-    run_scan(state, tmp.into_temp_path(), hash, permit, json_response).await
+    run_scan(
+        state,
+        tmp.into_temp_path(),
+        hash,
+        permit,
+        json_response,
+        keep,
+    )
+    .await
 }
 
 fn too_large(max_bytes: u64) -> Response {
@@ -392,7 +431,11 @@ pub async fn upload_init(
     let mut uploads = state.uploads.write().await;
     let from_ip = uploads.values().filter(|s| s.ip == ip).count();
     if uploads.len() >= state.config.max_upload_sessions || from_ip >= MAX_UPLOAD_SESSIONS_PER_IP {
-        tracing::warn!(ip = %ip, active = uploads.len(), from_ip, "Upload session cap reached");
+        tracing::warn!(
+            active = uploads.len(),
+            from_ip,
+            "Upload session cap reached"
+        );
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             "Too many uploads in progress. Try again shortly.",
@@ -487,9 +530,11 @@ pub async fn upload_chunk(
 pub async fn upload_scan(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Query(params): Query<ScanParams>,
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Response {
+    let keep = params.keep();
     if let Some(resp) = check_rate_limit(&state, client_ip(&state, addr, &headers)).await {
         return resp;
     }
@@ -520,7 +565,7 @@ pub async fn upload_scan(
         (session.path.clone(), hash)
     };
 
-    if let Some(response) = try_cache_hit(&state, &hash, json_response).await {
+    if let Some(response) = try_cache_hit(&state, &hash, json_response, keep).await {
         std::fs::remove_file(&path).ok();
         return response;
     }
@@ -537,13 +582,19 @@ pub async fn upload_scan(
         hash,
         permit,
         json_response,
+        keep,
     )
     .await
 }
 
 // ── Shared scan + cache logic ─────────────────────────────────────────────────
 
-async fn try_cache_hit(state: &AppState, hash: &str, json_response: bool) -> Option<Response> {
+async fn try_cache_hit(
+    state: &AppState,
+    hash: &str,
+    json_response: bool,
+    keep: bool,
+) -> Option<Response> {
     let report = {
         let cache = state.cache.read().await;
         let (report, ts) = cache.get(hash)?;
@@ -559,8 +610,13 @@ async fn try_cache_hit(state: &AppState, hash: &str, json_response: bool) -> Opt
         Arc::clone(&report),
         state.config.cache_max_entries,
     );
-    tracing::info!(hash = &hash[..16], scan_id = %id, "Cache hit");
-    Some(format_scan_response(&id, &report, true, json_response))
+    tracing::info!(scan_id = %id, "Cache hit");
+    let kept = keep_report(state, &id, &report, keep).await;
+    Some(with_kept(
+        format_scan_response(&id, &report, true, json_response),
+        &id,
+        kept,
+    ))
 }
 
 /// Run scan_ipa in a blocking thread, store and cache results, return a response.
@@ -574,9 +630,12 @@ async fn run_scan(
     hash: String,
     permit: OwnedSemaphorePermit,
     json_response: bool,
+    keep: bool,
 ) -> Response {
     let scan_id = Uuid::new_v4().to_string();
-    let span = tracing::info_span!("scan", scan_id = %scan_id, hash = &hash[..16]);
+    // The file hash stays out of logs: logs outlive the 1 h cache, and even a
+    // hash prefix would show that a given build was scanned and when.
+    let span = tracing::info_span!("scan", scan_id = %scan_id);
     let max_extracted = state.config.max_extracted_bytes;
     let max_in_flight = state.config.max_in_flight_bytes;
 
@@ -635,7 +694,12 @@ async fn run_scan(
             Arc::clone(&report),
             cap,
         );
-        format_scan_response(&id, &report, false, json_response)
+        let kept = keep_report(&state, &id, &report, keep).await;
+        with_kept(
+            format_scan_response(&id, &report, false, json_response),
+            &id,
+            kept,
+        )
     }
     .instrument(span)
     .await
@@ -665,12 +729,139 @@ fn format_scan_response(
     }
 }
 
+// ── Kept reports (opt-in) ─────────────────────────────────────────────────────
+
+/// Save the report to disk when the uploader opted in and keeping is on.
+/// A failure is logged and the scan still succeeds, just without keeping.
+async fn keep_report(
+    state: &AppState,
+    id: &str,
+    report: &Arc<ScanReport>,
+    keep: bool,
+) -> Option<Kept> {
+    let dir = state.config.keep_dir.clone().filter(|_| keep)?;
+    let days = state.config.keep_days;
+    let id = id.to_owned();
+    let report = Arc::clone(report);
+    let result =
+        tokio::task::spawn_blocking(move || kept::save(&dir, &id, &report, days, kept::now_unix()))
+            .await;
+    match result {
+        Ok(Ok(k)) => {
+            tracing::info!(days, "Report kept");
+            Some(k)
+        }
+        Ok(Err(e)) => {
+            tracing::error!(error = %e, "Failed to keep report");
+            None
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "Keep-report task panicked");
+            None
+        }
+    }
+}
+
+/// Hand the deletion code and expiry to the uploader. Sent only here, once;
+/// the server keeps just a hash of the code.
+fn with_kept(mut resp: Response, id: &str, kept: Option<Kept>) -> Response {
+    let Some(k) = kept else { return resp };
+    if !resp.status().is_success() {
+        return resp;
+    }
+    let h = resp.headers_mut();
+    // The JSON response body has no scan id; API clients need it to fetch
+    // or delete the kept report later.
+    if let Ok(v) = header::HeaderValue::from_str(id) {
+        h.insert(kept::KEPT_SCAN_ID_HEADER, v);
+    }
+    if let Ok(v) = header::HeaderValue::from_str(&k.token) {
+        h.insert(kept::KEPT_TOKEN_HEADER, v);
+    }
+    h.insert(
+        kept::KEPT_UNTIL_HEADER,
+        header::HeaderValue::from(k.expires_unix),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("no-store"),
+    );
+    resp
+}
+
+/// `DELETE /api/scan/:id` with the deletion code in `X-Pavise-Delete-Token`:
+/// erase a kept report now. 204 deleted, 403 wrong code, 404 unknown/expired.
+pub async fn delete_kept(
+    State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if let Some(resp) = check_rate_limit(&state, client_ip(&state, addr, &headers)).await {
+        return resp;
+    }
+    let Some(dir) = state.config.keep_dir.clone() else {
+        return (StatusCode::NOT_FOUND, "Report keeping is not enabled").into_response();
+    };
+    let Some(token) = headers
+        .get(kept::DELETE_TOKEN_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+    else {
+        return (StatusCode::BAD_REQUEST, "Missing deletion code").into_response();
+    };
+    let key = id.clone();
+    let outcome =
+        tokio::task::spawn_blocking(move || kept::delete(&dir, &key, &token, kept::now_unix()))
+            .await
+            .unwrap_or(DeleteOutcome::NotFound);
+    match outcome {
+        DeleteOutcome::Deleted => {
+            state.store.write().await.remove(&id);
+            tracing::info!("Kept report deleted by its owner");
+            StatusCode::NO_CONTENT.into_response()
+        }
+        DeleteOutcome::WrongToken => {
+            (StatusCode::FORBIDDEN, "That deletion code doesn't match").into_response()
+        }
+        DeleteOutcome::NotFound => {
+            (StatusCode::NOT_FOUND, "No kept report with that id").into_response()
+        }
+    }
+}
+
 // ── Download handlers ─────────────────────────────────────────────────────────
 
+/// The report from the 1 h memory store, else from the kept-report directory.
+/// A kept report read from disk goes back into the memory store, so repeat
+/// views and downloads in the next hour skip the disk.
 async fn stored_report(state: &AppState, id: &str) -> Option<Arc<ScanReport>> {
-    let store = state.store.read().await;
-    let (report, ts) = store.get(id)?;
-    (ts.elapsed() < super::RESULT_TTL).then(|| Arc::clone(report))
+    {
+        let store = state.store.read().await;
+        if let Some((report, ts)) = store.get(id) {
+            if ts.elapsed() < super::RESULT_TTL {
+                return Some(Arc::clone(report));
+            }
+        }
+    }
+    let dir = state.config.keep_dir.clone()?;
+    let key = id.to_owned();
+    let (report, expires) =
+        tokio::task::spawn_blocking(move || kept::load(&dir, &key, kept::now_unix()))
+            .await
+            .ok()??;
+    let report = Arc::new(report);
+    // Cache it only if it outlives the memory TTL, so a cached copy is never
+    // served past the kept report's own expiry.
+    if expires.saturating_sub(kept::now_unix()) >= super::RESULT_TTL.as_secs() {
+        insert_capped(
+            &mut *state.store.write().await,
+            id.to_owned(),
+            Arc::clone(&report),
+            state.config.cache_max_entries,
+        );
+    }
+    Some(report)
 }
 
 pub async fn get_scan_fragment(State(state): State<AppState>, Path(id): Path<String>) -> Response {
@@ -678,7 +869,7 @@ pub async fn get_scan_fragment(State(state): State<AppState>, Path(id): Path<Str
         Some(report) => result_response(&id, &report, false),
         None => error_fragment(
             StatusCode::NOT_FOUND,
-            "This scan has expired (results are kept for 1 hour). Upload the file again to rescan.",
+            "This scan has expired or was deleted. Results are kept for 1 hour unless you chose to keep the report. Upload the file again to rescan.",
         ),
     }
 }
