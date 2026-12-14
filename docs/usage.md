@@ -1,7 +1,7 @@
 # Pavise CLI & Integration Reference
 
 Complete reference for running `pavise`, integrating it into CI, and customizing rules.
-Scans iOS `.ipa` files only (max 2 GiB; `.apk` and other extensions exit with code `2`).
+Scans iOS `.ipa` files (max 2 GiB). `.apk` is an early preview (manifest checks + shared string scan, see [Android plan](android-plan.md)); other extensions exit with code `2`.
 
 ## Installation
 

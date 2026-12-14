@@ -35,12 +35,14 @@ impl std::fmt::Display for Severity {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Platform {
     IOS,
+    Android,
 }
 
 impl std::fmt::Display for Platform {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Platform::IOS => write!(f, "iOS"),
+            Platform::Android => write!(f, "Android"),
         }
     }
 }

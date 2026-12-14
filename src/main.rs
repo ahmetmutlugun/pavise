@@ -199,16 +199,16 @@ fn main() -> Result<()> {
                 std::process::exit(2);
             }
         },
-        "apk" => {
-            eprintln!(
-                "{} Android APK files are not supported; pavise scans iOS IPAs only.",
-                "Error:".red()
-            );
-            std::process::exit(2);
-        }
+        "apk" => match pavise::android::scan_apk(&cli.file, &opts) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{} APK scan failed: {:#}", "Error:".red(), e);
+                std::process::exit(2);
+            }
+        },
         _ => {
             eprintln!(
-                "{} Unrecognized file extension '{}'. Expected .ipa",
+                "{} Unrecognized file extension '{}'. Expected .ipa or .apk",
                 "Error:".red(),
                 ext
             );

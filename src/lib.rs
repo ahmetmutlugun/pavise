@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod android;
 pub mod baseline;
 pub mod binary;
 pub mod manifest;
@@ -1298,7 +1299,7 @@ fn scan_strings(
     // surfaces these. emails::extract_emails applies its own entropy and
     // fake-TLD filtering, so binary noise is rejected without the
     // false-positive blowup that entropy secret scanning suffers from.
-    let emails = if is_text_like(&f.path) || is_macho(data) {
+    let emails = if is_text_like(&f.path) || is_code_binary(data) {
         extract_emails(&text, &f.path)
     } else {
         Vec::new()
@@ -1318,7 +1319,7 @@ fn scan_strings(
         urls::extract(&text, &f.path)
     };
     // HTTP links in bundled library JS/HTML are mostly comments and docs.
-    if !is_endpoint_source(&f.path, is_macho(data)) {
+    if !is_endpoint_source(&f.path, is_code_binary(data)) {
         for finding in &mut url_result.findings {
             finding.severity = Severity::Info;
             finding.description.push_str(
@@ -1629,6 +1630,11 @@ fn is_macho(data: &[u8]) -> bool {
             | [0xca, 0xfe, 0xba, 0xbe]   // FAT_MAGIC (universal)
             | [0xbe, 0xba, 0xfe, 0xca] // FAT_CIGAM (universal, swapped)
     )
+}
+
+/// Compiled app code: Mach-O, Android DEX, or ELF (Android native libraries).
+fn is_code_binary(data: &[u8]) -> bool {
+    is_macho(data) || data.starts_with(b"dex\n") || data.starts_with(b"\x7fELF")
 }
 
 /// Files whose URLs are endpoints the app may contact: its Mach-O binaries,

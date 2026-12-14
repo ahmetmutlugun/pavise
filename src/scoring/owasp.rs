@@ -42,9 +42,9 @@ impl ScoreClass {
             "QS-BIN" => ScoreClass::Hardening,
             "QS-API" => ScoreClass::ApiUsage,
             "QS-SEC" | "QS-ENTROPY" | "QS-CERT" => ScoreClass::Secrets,
-            "QS-ATS" | "QS-NET" => ScoreClass::Network,
+            "QS-ATS" | "QS-NET" | "QS-ANET" => ScoreClass::Network,
             "QS-ENT" | "QS-PROV" | "QS-SANDBOX" | "QS-IPC" | "QS-PERM" | "QS-PLIST" | "QS-PRIV"
-            | "QS-FB" => ScoreClass::Platform,
+            | "QS-FB" | "QS-AND" => ScoreClass::Platform,
             "QS-CVE" | "QS-SCA" => ScoreClass::Dependencies,
             _ => match category {
                 "secrets" => ScoreClass::Secrets,

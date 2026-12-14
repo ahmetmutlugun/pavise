@@ -19,20 +19,22 @@ pub fn owasp_for(rule_id: &str) -> Option<(&'static str, Option<&'static str>)> 
         "QS-API-001" | "QS-API-003" => m("M4", "MASVS-CODE-4"),
         "QS-API-015" | "QS-API-021" => m("M4", "MASVS-PLATFORM-2"),
         id if id.starts_with("QS-IPC-") => m("M4", "MASVS-PLATFORM-1"),
+        "QS-AND-004" => m("M4", "MASVS-PLATFORM-1"),
 
         // M5 Insecure Communication
         "QS-API-023" | "QS-NET-004" | "QS-CERT-002" | "QS-CERT-007" => m("M5", "MASVS-NETWORK-2"),
         "QS-CERT-003" | "QS-CERT-005" | "QS-CERT-006" => m("M5", "MASVS-NETWORK-1"),
         "QS-API-020" => m("M5", "MASVS-NETWORK-1"),
         id if id.starts_with("QS-ATS-") || id.starts_with("QS-NET-") => m("M5", "MASVS-NETWORK-1"),
+        id if id.starts_with("QS-ANET-") => m("M5", "MASVS-NETWORK-1"),
 
         // M6 Inadequate Privacy Controls
-        "QS-ENT-003" | "QS-ENT-007" => m("M6", "MASVS-PRIVACY-1"),
+        "QS-ENT-003" | "QS-ENT-007" | "QS-AND-005" => m("M6", "MASVS-PRIVACY-1"),
         id if id.starts_with("QS-PERM-") || id.starts_with("QS-PRIV-") => {
             m("M6", "MASVS-PRIVACY-1")
         }
         "QS-PLIST-002" => m("M6", "MASVS-PRIVACY-1"),
-        "QS-PLIST-001" => m("M8", "MASVS-CODE-1"),
+        "QS-PLIST-001" | "QS-AND-002" => m("M8", "MASVS-CODE-1"),
 
         // M7 Insufficient Binary Protections
         "QS-BIN-005" => m("M7", "MASVS-RESILIENCE-2"),
@@ -45,7 +47,7 @@ pub fn owasp_for(rule_id: &str) -> Option<(&'static str, Option<&'static str>)> 
 
         // M8 Security Misconfiguration (shared keychain/app-group/iCloud
         // entitlements are storage exposure, M9)
-        "QS-ENT-001" => m("M8", "MASVS-RESILIENCE-4"),
+        "QS-ENT-001" | "QS-AND-001" => m("M8", "MASVS-RESILIENCE-4"),
         "QS-ENT-004" | "QS-ENT-005" => m("M9", "MASVS-STORAGE-1"),
         "QS-ENT-011" => m("M9", "MASVS-STORAGE-2"),
         "QS-ENT-012" => m("M9", "MASVS-STORAGE-1"),
@@ -57,7 +59,7 @@ pub fn owasp_for(rule_id: &str) -> Option<(&'static str, Option<&'static str>)> 
         "QS-API-009" | "QS-API-014" | "QS-API-018" | "QS-API-019" | "QS-API-024" => {
             m("M9", "MASVS-STORAGE-1")
         }
-        "QS-API-025" => m("M9", "MASVS-STORAGE-2"),
+        "QS-API-025" | "QS-AND-003" => m("M9", "MASVS-STORAGE-2"),
         id if id.starts_with("QS-SANDBOX-") => m("M9", "MASVS-STORAGE-2"),
         id if id.starts_with("QS-STORE-") => m("M9", "MASVS-STORAGE-1"),
 

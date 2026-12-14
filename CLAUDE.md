@@ -6,7 +6,7 @@ Fast iOS IPA static security analyzer
 
 ## Project Structure
 
-- **src/main.rs**: CLI (clap); scans IPAs only (`.apk` is rejected with exit 2); `--version` and the
+- **src/main.rs**: CLI (clap); scans IPAs, and APKs via `src/android/` (prototype, see [Android plan](docs/android-plan.md)); `--version` and the
   report's `scanner` field carry the git commit from `build.rs` (`PAVISE_GIT_COMMIT` env without `.git`)
 - **src/lib.rs**: Orchestrator; `scan_ipa()` entry point
 - **src/unpacker/**: ZIP extraction, binary location, hashing
@@ -32,6 +32,7 @@ Fast iOS IPA static security analyzer
 
 ## Plans
 
+- [Android support](docs/android-plan.md): APK prototype (AXML, manifest checks), next milestones, crate options (2026-12-14)
 - [Deferred detection gaps](docs/detection-gaps.md): CCCrypt call-site analysis (CRYPTO-001…006), hash-based pinning (API-023) (2026-09-25)
 - [Releasing](docs/releasing.md): tag → binaries + checksums, Homebrew tap, crates.io `pavise-cli`, Action asset names (2026-10-23)
 - [Railway deploy](docs/deploy-railway.md): config, env sizing, CPU/memory measurements (2026-09-25)
