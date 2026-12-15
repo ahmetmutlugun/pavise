@@ -886,7 +886,11 @@ fn test_sweep_only_deletes_its_own_expired_or_corrupt_files() {
     let corrupt = uuid::Uuid::new_v4().to_string();
     std::fs::write(dir.path().join(format!("{corrupt}.json")), "{trunc").unwrap();
 
-    assert_eq!(kept::sweep(dir.path(), now), 1);
+    // Sweep at a time taken after the files were written: sweep skips files
+    // whose mtime is ahead of `now`, and `now` is in whole seconds, so a write
+    // that crosses a second boundary would otherwise be skipped.
+    let sweep_now = kept::now_unix();
+    assert_eq!(kept::sweep(dir.path(), sweep_now), 1);
     assert!(dir.path().join("settings.json").exists());
     assert!(dir.path().join("notes.json").exists());
     assert!(live_path.exists());
