@@ -51,6 +51,7 @@ synthetic regression test here (`IpaBuilder`).
 3. **Tracing**: `tracing::info!`, `debug!` for audit logs; `--verbose` shows timing
 4. **Rules**: Load YAML via serde_yaml; no RegexSet over Unicode patterns on binary text (see [perf notes](docs/deploy-railway.md#performance-pitfalls))
 5. **Memory**: `UnpackedArchive::read` inflates lazily; only plists/profiles/lockfiles + main binary stay in RAM
+6. **Plists**: parse untrusted plists with `plist_safe::parse`, never `plist::from_bytes`/`Value::from_reader` directly (nesting cap; deep input overflowed the stack)
 
 ## Agent Rules
 
