@@ -277,7 +277,7 @@ fn resolve_main_binary_path(
 
 /// `CFBundleExecutable` from an Info.plist (binary or XML).
 fn bundle_executable(plist_data: &[u8]) -> Option<String> {
-    let value: plist::Value = plist::from_bytes(plist_data).ok()?;
+    let value = crate::plist_safe::parse(plist_data).ok()?;
     let exec = value
         .as_dictionary()?
         .get("CFBundleExecutable")?

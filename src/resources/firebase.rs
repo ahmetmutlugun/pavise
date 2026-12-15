@@ -4,7 +4,7 @@ use crate::types::FirebaseInfo;
 
 /// Detect Firebase from GoogleService-Info.plist content.
 pub fn parse_google_service_info(data: &[u8]) -> Option<FirebaseInfo> {
-    let value: plist::Value = plist::from_bytes(data).ok()?;
+    let value = crate::plist_safe::parse(data).ok()?;
     let dict = value.as_dictionary()?;
 
     let project_id = dict

@@ -37,7 +37,7 @@ pub struct PlistAnalysisResult {
 }
 
 pub fn analyze(data: &[u8], rules_dir: Option<&std::path::Path>) -> Result<PlistAnalysisResult> {
-    let value: Value = plist::from_bytes(data).context("Failed to parse Info.plist")?;
+    let value: Value = crate::plist_safe::parse(data).context("Failed to parse Info.plist")?;
 
     let dict = value
         .as_dictionary()

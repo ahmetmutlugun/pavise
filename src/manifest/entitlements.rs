@@ -44,7 +44,7 @@ pub fn extract_from_binary(data: &[u8]) -> Option<Vec<u8>> {
 
 /// Analyze entitlements plist bytes and return security findings.
 pub fn analyze(plist_data: &[u8]) -> Vec<Finding> {
-    let value: plist::Value = match plist::from_bytes(plist_data) {
+    let value = match crate::plist_safe::parse(plist_data) {
         Ok(v) => v,
         Err(e) => {
             debug!("Failed to parse entitlements plist: {}", e);

@@ -214,7 +214,7 @@ pub fn plist_key_values(data: &[u8]) -> Option<String> {
             _ => {}
         }
     }
-    let value = plist::Value::from_reader(std::io::Cursor::new(data)).ok()?;
+    let value = crate::plist_safe::parse(data).ok()?;
     let mut out = String::new();
     walk("", &value, &mut out);
     Some(out)
@@ -235,7 +235,7 @@ pub fn plist_strings(data: &[u8]) -> Option<String> {
             _ => {}
         }
     }
-    let value = plist::Value::from_reader(std::io::Cursor::new(data)).ok()?;
+    let value = crate::plist_safe::parse(data).ok()?;
     let mut out = String::new();
     walk(&value, &mut out);
     Some(out)

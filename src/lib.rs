@@ -5,6 +5,7 @@ pub mod binary;
 pub mod manifest;
 pub mod network;
 pub mod patterns;
+pub mod plist_safe;
 pub mod report;
 pub mod resources;
 pub mod rules;

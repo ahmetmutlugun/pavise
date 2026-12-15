@@ -217,7 +217,7 @@ fn used_categories(imports: &[String]) -> Vec<(&'static str, Vec<&'static str>)>
 }
 
 fn declared_categories(data: &[u8]) -> BTreeSet<String> {
-    let Ok(value) = plist::from_bytes::<plist::Value>(data) else {
+    let Ok(value) = crate::plist_safe::parse(data) else {
         return BTreeSet::new();
     };
     value

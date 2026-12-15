@@ -65,7 +65,7 @@ fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn parse_plist(data: &[u8]) -> Option<ProvisioningInfo> {
-    let value: plist::Value = plist::from_bytes(data)
+    let value = crate::plist_safe::parse(data)
         .map_err(|e| debug!("Failed to parse mobileprovision plist: {}", e))
         .ok()?;
 

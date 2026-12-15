@@ -250,7 +250,7 @@ fn parse_package_resolved(data: &[u8], source_path: &str) -> Vec<FrameworkCompon
 }
 
 fn parse_framework_plist(data: &[u8]) -> (Option<String>, Option<String>) {
-    let value: plist::Value = match plist::from_bytes(data) {
+    let value = match crate::plist_safe::parse(data) {
         Ok(v) => v,
         Err(e) => {
             debug!("Failed to parse framework Info.plist: {}", e);
