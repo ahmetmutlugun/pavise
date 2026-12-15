@@ -285,7 +285,7 @@ section { position: relative; }
 }
 .hero-sample:hover { color: var(--ink); }
 .hero-local { margin-top: 14px; font-size: 14px; color: var(--ink-dim); }
-.hero-local code { font-size: 13px; padding: 2px 6px; border-radius: 4px; background: var(--ink-line); color: var(--ink); user-select: all; }
+.hero-local code { font-size: 13px; padding: 2px 6px; border-radius: 4px; background: var(--ink-line); color: var(--ink); user-select: all; overflow-wrap: anywhere; text-transform: none; letter-spacing: 0; }
 .hero-news {
     display: inline-block;
     margin-bottom: 20px;
