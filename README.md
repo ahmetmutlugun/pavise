@@ -23,7 +23,7 @@
 
 ### Why Pavise
 
-- **Private by default.** The CLI runs fully offline; your IPA never leaves your machine unless you pass `--network`. On [pavise.app](https://pavise.app) there's no account, the upload is deleted when the scan ends, and the report lives in memory for an hour.
+- **Private by default.** The CLI runs fully offline; your IPA never leaves your machine unless you pass `--network`. On [pavise.app](https://pavise.app) there's no account, the upload is deleted when the scan ends, and the report lives in memory for an hour unless you choose to keep it.
 - **Fast.** Median 0.47 s per app vs 12.1 s for MobSF on 32 open-source IPAs ([benchmark](docs/mobsf-comparison.md)). One static binary, no Docker or Python setup.
 - **Built for CI.** SARIF for GitHub Code Scanning, a ready GitHub Action, baselines to diff new vs fixed findings, and exit codes you can gate a build on.
 - **Catches App Store rejections early.** Flags missing privacy manifests (ITMS-91053 / ITMS-91061) before App Review does.

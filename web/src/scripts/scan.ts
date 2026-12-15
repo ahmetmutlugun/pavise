@@ -691,9 +691,14 @@ function showKeptNotice(rs: HTMLElement, id: string, kept: KeptInfo) {
                 headers: { "X-Pavise-Delete-Token": kept.token },
             });
             if (res.status === 204 || res.status === 404) {
+                // 404: no kept copy left (it expired, was already deleted, or
+                // keeping was turned off), so there is nothing more to delete.
+                const msg =
+                    res.status === 204
+                        ? "Report deleted from the server."
+                        : "No kept copy of this report is left on the server.";
                 removeFromHistory(id);
-                results.innerHTML =
-                    '<div class="error-card" role="status"><span class="error-msg">Report deleted from the server.</span></div>';
+                results.innerHTML = `<div class="error-card" role="status"><span class="error-msg">${msg}</span></div>`;
                 setPageState("idle", "Report deleted");
                 return;
             }

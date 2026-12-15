@@ -741,11 +741,13 @@ async fn keep_report(
 ) -> Option<Kept> {
     let dir = state.config.keep_dir.clone().filter(|_| keep)?;
     let days = state.config.keep_days;
+    let max = state.config.keep_max;
     let id = id.to_owned();
     let report = Arc::clone(report);
-    let result =
-        tokio::task::spawn_blocking(move || kept::save(&dir, &id, &report, days, kept::now_unix()))
-            .await;
+    let result = tokio::task::spawn_blocking(move || {
+        kept::save(&dir, &id, &report, days, max, kept::now_unix())
+    })
+    .await;
     match result {
         Ok(Ok(k)) => {
             tracing::info!(days, "Report kept");
@@ -811,13 +813,25 @@ pub async fn delete_kept(
         return (StatusCode::BAD_REQUEST, "Missing deletion code").into_response();
     };
     let key = id.clone();
+    // The store lock is held across the file delete so `stored_report` can't
+    // put a copy it read just before the delete back into memory afterwards.
+    let mut store = state.store.write().await;
     let outcome =
         tokio::task::spawn_blocking(move || kept::delete(&dir, &key, &token, kept::now_unix()))
             .await
             .unwrap_or(DeleteOutcome::NotFound);
     match outcome {
         DeleteOutcome::Deleted => {
-            state.store.write().await.remove(&id);
+            if let Some((report, _)) = store.remove(&id) {
+                // The 1 h scan cache shares this report (same Arc); drop it
+                // too so nothing of the deleted report stays in memory.
+                state
+                    .cache
+                    .write()
+                    .await
+                    .retain(|_, (r, _)| !Arc::ptr_eq(r, &report));
+            }
+            drop(store);
             tracing::info!("Kept report deleted by its owner");
             StatusCode::NO_CONTENT.into_response()
         }
@@ -852,14 +866,24 @@ async fn stored_report(state: &AppState, id: &str) -> Option<Arc<ScanReport>> {
             .ok()??;
     let report = Arc::new(report);
     // Cache it only if it outlives the memory TTL, so a cached copy is never
-    // served past the kept report's own expiry.
+    // served past the kept report's own expiry. `delete_kept` holds the store
+    // lock while deleting, so checking the file still exists under the lock
+    // keeps a just-deleted report out of memory.
     if expires.saturating_sub(kept::now_unix()) >= super::RESULT_TTL.as_secs() {
-        insert_capped(
-            &mut *state.store.write().await,
-            id.to_owned(),
-            Arc::clone(&report),
-            state.config.cache_max_entries,
-        );
+        let mut store = state.store.write().await;
+        let still_kept = state
+            .config
+            .keep_dir
+            .as_deref()
+            .is_some_and(|dir| kept::exists(dir, id));
+        if still_kept {
+            insert_capped(
+                &mut store,
+                id.to_owned(),
+                Arc::clone(&report),
+                state.config.cache_max_entries,
+            );
+        }
     }
     Some(report)
 }

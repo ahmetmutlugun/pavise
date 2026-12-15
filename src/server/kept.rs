@@ -10,7 +10,7 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +30,9 @@ pub const KEPT_UNTIL_HEADER: &str = "x-pavise-kept-until";
 
 const SECS_PER_DAY: u64 = 24 * 60 * 60;
 
+/// Longest `PAVISE_KEEP_DAYS` accepted (10 years).
+pub const MAX_KEEP_DAYS: u64 = 3650;
+
 pub fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -43,19 +46,28 @@ pub struct Kept {
     pub expires_unix: u64,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Record {
+/// On-disk record, written by reference so saving doesn't copy the report.
+#[derive(Serialize)]
+struct RecordRef<'a> {
     version: u32,
     created_unix: u64,
     expires_unix: u64,
-    token_sha256: String,
+    token_sha256: &'a str,
+    report: &'a ScanReport,
+}
+
+#[derive(Deserialize)]
+struct Record {
+    expires_unix: u64,
     report: ScanReport,
 }
 
-/// Only the fields the sweep needs (serde skips the report's contents).
+/// Only the fields the sweep and delete need (serde skips the report).
 #[derive(Deserialize)]
 struct RecordMeta {
     expires_unix: u64,
+    #[serde(default)]
+    token_sha256: String,
 }
 
 /// The canonical file for `id`, or `None` if `id` isn't a UUID. Parsing and
@@ -63,6 +75,17 @@ struct RecordMeta {
 fn path_for(dir: &Path, id: &str) -> Option<PathBuf> {
     let id = Uuid::parse_str(id).ok()?;
     Some(dir.join(format!("{}.json", id.hyphenated())))
+}
+
+/// True for names this module writes (`<hyphenated-uuid>.json`), so the sweep
+/// and the cap never touch anything else that shares the directory.
+fn is_report_name(name: &str) -> bool {
+    name.strip_suffix(".json")
+        .and_then(|stem| {
+            let id = Uuid::parse_str(stem).ok()?;
+            Some(id.hyphenated().to_string() == stem)
+        })
+        .unwrap_or(false)
 }
 
 fn hash_token(token: &str) -> String {
@@ -83,25 +106,53 @@ fn new_token() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
+fn unix_to_time(secs: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(secs)
+}
+
+/// Number of kept reports in `dir`.
+pub fn count(dir: &Path) -> usize {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| is_report_name(&e.file_name().to_string_lossy()))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
 /// Write `report` under `id`, kept for `days` from `now`. Atomic: the file
-/// appears complete or not at all.
+/// appears complete or not at all. Refused once `dir` holds `max_reports`
+/// (a soft cap: concurrent saves can overshoot it by a few).
+///
+/// The file's modification time is set to its expiry, so the sweep can skip
+/// live reports without reading them.
 pub fn save(
     dir: &Path,
     id: &str,
     report: &ScanReport,
     days: u64,
+    max_reports: usize,
     now: u64,
 ) -> std::io::Result<Kept> {
     let path = path_for(dir, id)
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "bad scan id"))?;
+    if count(dir) >= max_reports {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            format!("kept-report limit of {max_reports} reached"),
+        ));
+    }
     let token = new_token();
+    let token_sha256 = hash_token(&token);
     let expires_unix = now.saturating_add(days.saturating_mul(SECS_PER_DAY));
-    let record = Record {
+    let record = RecordRef {
         version: 1,
         created_unix: now,
         expires_unix,
-        token_sha256: hash_token(&token),
-        report: report.clone(),
+        token_sha256: &token_sha256,
+        report,
     };
     let json = serde_json::to_vec(&record).map_err(std::io::Error::other)?;
     let mut tmp = tempfile::Builder::new()
@@ -109,12 +160,18 @@ pub fn save(
         .suffix(".tmp")
         .tempfile_in(dir)?;
     tmp.write_all(&json)?;
+    tmp.as_file().set_modified(unix_to_time(expires_unix))?;
     tmp.as_file().sync_all()?;
     tmp.persist(&path).map_err(|e| e.error)?;
     Ok(Kept {
         token,
         expires_unix,
     })
+}
+
+/// True if a kept report file exists for `id` (expired or not).
+pub fn exists(dir: &Path, id: &str) -> bool {
+    path_for(dir, id).is_some_and(|p| p.exists())
 }
 
 /// The kept report for `id` if it exists and hasn't expired. An expired
@@ -151,12 +208,7 @@ pub fn delete(dir: &Path, id: &str, token: &str, now: u64) -> DeleteOutcome {
     let Ok(bytes) = std::fs::read(&path) else {
         return DeleteOutcome::NotFound;
     };
-    #[derive(Deserialize)]
-    struct TokenOnly {
-        expires_unix: u64,
-        token_sha256: String,
-    }
-    let Ok(record) = serde_json::from_slice::<TokenOnly>(&bytes) else {
+    let Ok(record) = serde_json::from_slice::<RecordMeta>(&bytes) else {
         return DeleteOutcome::NotFound;
     };
     if record.expires_unix <= now {
@@ -178,6 +230,12 @@ pub fn delete(dir: &Path, id: &str, token: &str, now: u64) -> DeleteOutcome {
 
 /// Delete every expired kept report, and temp files left by a crash mid-save.
 /// Returns how many reports were removed.
+///
+/// Only `<uuid>.json` files are considered. A file whose modification time
+/// (set to its expiry by `save`) is still in the future is skipped unread.
+/// Otherwise the file is read: a read error leaves it alone (it may be
+/// transient), an unparseable file is deleted (it can never be served), and a
+/// parsed one is deleted only if its recorded expiry has passed.
 pub fn sweep(dir: &Path, now: u64) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
@@ -187,7 +245,7 @@ pub fn sweep(dir: &Path, now: u64) -> usize {
         let path = entry.path();
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with(".kept-") {
+        if name.starts_with(".kept-") && name.ends_with(".tmp") {
             let stale = entry
                 .metadata()
                 .and_then(|m| m.modified())
@@ -199,13 +257,40 @@ pub fn sweep(dir: &Path, now: u64) -> usize {
             }
             continue;
         }
-        if !name.ends_with(".json") {
+        if !is_report_name(&name) {
             continue;
         }
-        let expired = std::fs::read(&path)
+        let mtime = entry
+            .metadata()
+            .and_then(|m| m.modified())
             .ok()
-            .and_then(|b| serde_json::from_slice::<RecordMeta>(&b).ok())
-            .is_none_or(|m| m.expires_unix <= now);
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs());
+        if mtime.is_some_and(|m| m > now) {
+            continue;
+        }
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!(error = %e, "Kept report unreadable during sweep; left in place");
+                continue;
+            }
+        };
+        let expired = match serde_json::from_slice::<RecordMeta>(&bytes) {
+            Ok(meta) if meta.expires_unix > now => {
+                // Live, but its mtime was changed: restore it so later
+                // sweeps skip the file again. Best effort.
+                if let Ok(f) = std::fs::File::options().write(true).open(&path) {
+                    f.set_modified(unix_to_time(meta.expires_unix)).ok();
+                }
+                false
+            }
+            Ok(_) => true,
+            Err(e) => {
+                tracing::warn!(error = %e, "Corrupt kept report deleted");
+                true
+            }
+        };
         if expired && std::fs::remove_file(&path).is_ok() {
             removed += 1;
         }

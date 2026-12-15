@@ -22,7 +22,8 @@ handlers and middleware live in `src/server/` (`build_router`), so
 | `PAVISE_TRUSTED_PROXY` | unset | Proxy IPs/CIDRs whose forwarding headers are believed |
 | `PAVISE_EDGE_SECRET` | unset | Required `X-Pavise-Edge` value before `CF-Connecting-IP` is believed |
 | `PAVISE_KEEP_DIR` | unset | Opt-in kept reports directory; unset = feature off ([kept reports](kept-reports.md)) |
-| `PAVISE_KEEP_DAYS` | 365 | Days a kept report lives |
+| `PAVISE_KEEP_DAYS` | 365 | Days a kept report lives (max 3650) |
+| `PAVISE_KEEP_MAX` | 10000 | Most kept reports on disk |
 | `PAVISE_UPLOAD_DIR`, `PAVISE_DIST_DIR`, `PAVISE_LOG_DIR` | | Paths |
 
 Memory budget per scan: main binary + ~1.4 × `PAVISE_MAX_IN_FLIGHT_BYTES` (the
