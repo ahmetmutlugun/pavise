@@ -35,6 +35,7 @@ Fast iOS IPA static security analyzer
 - [Deferred detection gaps](docs/detection-gaps.md): CCCrypt call-site analysis (CRYPTO-001…006), hash-based pinning (API-023) (2026-09-25)
 - [Releasing](docs/releasing.md): tag → binaries + checksums, Homebrew tap, crates.io `pavise-cli`, Action asset names (2026-10-23)
 - [Railway deploy](docs/deploy-railway.md): config, env sizing, CPU/memory measurements (2026-09-25)
+- [Kept reports](docs/kept-reports.md): opt-in on-disk reports with deletion codes, `PAVISE_KEEP_DIR`/`_DAYS`/`_MAX`, no hashes or IPs in logs (2026-12-14)
 
 ## Private Test Suite
 

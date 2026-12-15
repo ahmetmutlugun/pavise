@@ -1941,6 +1941,56 @@ footer {
     margin: 0;
     justify-self: end;
 }
+/* Opt-in report keeping */
+.keep-opt {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    margin-top: 0.9rem;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    color: var(--ink-dim);
+    cursor: pointer;
+    max-width: 46rem;
+}
+.keep-opt[hidden] {
+    display: none;
+}
+.keep-opt input {
+    margin-top: 0.2rem;
+    accent-color: var(--mint-deep);
+}
+.keep-opt strong {
+    color: inherit;
+    font-weight: 600;
+}
+.rs-kept {
+    margin: 0 0 1rem;
+    padding: 0.7rem 0.9rem;
+    border: 1px dashed var(--mint-deep);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--ink-dim);
+}
+.rs-kept code {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    word-break: break-all;
+}
+.rs-kept button {
+    margin-left: 0.4rem;
+    font: inherit;
+    color: var(--sev-high);
+    background: none;
+    border: none;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0;
+}
+.rs-kept .rs-kept-status.error {
+    color: var(--sev-high);
+}
+
 .page.has-results .controls {
     margin-top: 0.75rem;
 }

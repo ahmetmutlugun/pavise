@@ -1,5 +1,6 @@
 pub mod config;
 mod handlers;
+pub mod kept;
 mod page_cache;
 pub mod proxy;
 pub mod state;
@@ -60,7 +61,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/robots.txt", get(handlers::robots_txt))
         .route("/sitemap.xml", get(handlers::sitemap_xml))
         .merge(body_routes)
-        .route("/api/scan/:id", get(handlers::get_scan_fragment))
+        .route(
+            "/api/scan/:id",
+            get(handlers::get_scan_fragment).delete(handlers::delete_kept),
+        )
         .route("/api/scan/:id/json", get(handlers::download_json))
         .route("/api/scan/:id/pdf", get(handlers::download_pdf))
         .nest_service("/assets", ServeDir::new(dist.join("assets")))
@@ -89,7 +93,7 @@ pub fn spawn_eviction_task(state: &AppState) {
 }
 
 /// Drop expired scan results, cache entries and rate-limit windows, and
-/// delete abandoned uploads from disk. Reads also check the TTLs, so an
+/// delete abandoned uploads and expired kept reports from disk. Reads also check the TTLs, so an
 /// entry is never served between expiry and the next sweep.
 pub async fn evict_expired(state: &AppState) {
     {
@@ -130,6 +134,15 @@ pub async fn evict_expired(state: &AppState) {
         let removed = before - map.len();
         if removed > 0 {
             tracing::info!(removed, "Evicted expired cache entries");
+        }
+    }
+
+    if let Some(dir) = state.config.keep_dir.clone() {
+        let removed = tokio::task::spawn_blocking(move || kept::sweep(&dir, kept::now_unix()))
+            .await
+            .unwrap_or(0);
+        if removed > 0 {
+            tracing::info!(removed, "Deleted expired kept reports");
         }
     }
 

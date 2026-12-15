@@ -714,3 +714,259 @@ async fn test_browser_scan_returns_result_fragment() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(missing.contains("expired"), "{missing}");
 }
+
+// ── opt-in kept reports ──────────────────────────────────────────────────────
+
+use pavise::server::kept;
+
+fn keeping_config(uploads: &Path, kept_dir: &Path) -> Config {
+    Config {
+        keep_dir: Some(kept_dir.to_path_buf()),
+        keep_days: 30,
+        ..isolated_config(uploads)
+    }
+}
+
+fn json_files(dir: &Path) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".json"))
+        .count()
+}
+
+/// Scan `ipa` through the chunked flow with `query`; returns the response.
+async fn scan_with(app: &axum::Router, ipa: Vec<u8>, query: &str) -> axum::response::Response {
+    let id = upload(app, ipa).await;
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/upload/{id}/scan{query}"))
+        .header("Accept", "application/json")
+        .extension(test_addr())
+        .body(Body::empty())
+        .unwrap();
+    app.clone().oneshot(req).await.unwrap()
+}
+
+fn delete_req(id: &str, token: Option<&str>) -> Request<Body> {
+    let mut b = Request::builder()
+        .method("DELETE")
+        .uri(format!("/api/scan/{id}"))
+        .extension(test_addr());
+    if let Some(t) = token {
+        b = b.header("X-Pavise-Delete-Token", t);
+    }
+    b.body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn test_kept_report_outlives_memory_and_deletes_with_code() {
+    let uploads = tempfile::tempdir().unwrap();
+    let kept_dir = tempfile::tempdir().unwrap();
+    let config = keeping_config(uploads.path(), kept_dir.path());
+    let app = make_app(config.clone());
+
+    // Without the opt-in nothing is written.
+    let resp = scan_with(&app, fixture_ipa(), "").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(resp.headers().get("x-pavise-delete-token").is_none());
+    assert_eq!(json_files(kept_dir.path()), 0);
+
+    // Same file again with ?keep=1: a cache hit, still kept.
+    let resp = scan_with(&app, fixture_ipa(), "?keep=1").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let h = resp.headers();
+    let token = h["x-pavise-delete-token"].to_str().unwrap().to_string();
+    let scan_id = h["x-pavise-scan-id"].to_str().unwrap().to_string();
+    let until: u64 = h["x-pavise-kept-until"].to_str().unwrap().parse().unwrap();
+    let days = (until - kept::now_unix()) as f64 / 86_400.0;
+    assert!((29.9..=30.0).contains(&days), "{days}");
+    assert_eq!(json_files(kept_dir.path()), 1);
+    let on_disk = std::fs::read_to_string(kept_dir.path().join(format!("{scan_id}.json"))).unwrap();
+    assert!(
+        !on_disk.contains(&token),
+        "only a hash of the code is stored"
+    );
+
+    // A restarted server (empty memory) still serves it.
+    let fresh = make_app(config);
+    assert_eq!(send(&fresh, json_req(&scan_id)).await.0, StatusCode::OK);
+    let get = Request::builder()
+        .uri(format!("/api/scan/{scan_id}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, html) = send(&fresh, get).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains(&scan_id));
+
+    // Deleting needs the right code.
+    assert_eq!(
+        send(&fresh, delete_req(&scan_id, None)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(&fresh, delete_req(&scan_id, Some("nope"))).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(&fresh, delete_req(&scan_id, Some(&token))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(json_files(kept_dir.path()), 0);
+    // Gone from memory too, not just disk.
+    assert_eq!(
+        send(&fresh, json_req(&scan_id)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&fresh, delete_req(&scan_id, Some(&token))).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn test_keep_ignored_when_disabled() {
+    let uploads = tempfile::tempdir().unwrap();
+    let app = make_app(isolated_config(uploads.path()));
+    let resp = scan_with(&app, fixture_ipa(), "?keep=1").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(resp.headers().get("x-pavise-delete-token").is_none());
+    let del = delete_req(&uuid::Uuid::new_v4().to_string(), Some("x"));
+    assert_eq!(send(&app, del).await.0, StatusCode::NOT_FOUND);
+}
+
+#[test]
+fn test_kept_report_expiry_and_sweep() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = scanned_report();
+    let now = kept::now_unix();
+    let old = uuid::Uuid::new_v4().to_string();
+    let live = uuid::Uuid::new_v4().to_string();
+    // Kept for 1 day, saved 2 days ago: expired.
+    kept::save(dir.path(), &old, &report, 1, 10, now - 2 * 86_400).unwrap();
+    let k = kept::save(dir.path(), &live, &report, 1, 10, now).unwrap();
+    assert!(kept::load(dir.path(), &live, now).is_some());
+    assert_eq!(json_files(dir.path()), 2);
+
+    assert_eq!(kept::sweep(dir.path(), now), 1);
+    assert_eq!(json_files(dir.path()), 1);
+    // Past its expiry a report is neither served nor deletable, and its file goes.
+    let later = k.expires_unix;
+    assert!(kept::load(dir.path(), &live, later).is_none());
+    assert_eq!(json_files(dir.path()), 0);
+    assert_eq!(
+        kept::delete(dir.path(), "../../etc/passwd", "x", now),
+        kept::DeleteOutcome::NotFound
+    );
+}
+
+#[test]
+fn test_sweep_only_deletes_its_own_expired_or_corrupt_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = scanned_report();
+    let now = kept::now_unix();
+
+    // A file that isn't a kept report is never touched, parseable or not.
+    std::fs::write(dir.path().join("settings.json"), "{}").unwrap();
+    std::fs::write(dir.path().join("notes.json"), "not json").unwrap();
+
+    // A live report whose mtime was moved into the past (e.g. by a backup
+    // restore) is read, found live, kept, and its mtime restored.
+    let live = uuid::Uuid::new_v4().to_string();
+    let k = kept::save(dir.path(), &live, &report, 1, 10, now).unwrap();
+    let live_path = dir.path().join(format!("{live}.json"));
+    let f = std::fs::File::options()
+        .write(true)
+        .open(&live_path)
+        .unwrap();
+    f.set_modified(std::time::UNIX_EPOCH).unwrap();
+    drop(f);
+
+    // A corrupt report file can never be served, so it goes.
+    let corrupt = uuid::Uuid::new_v4().to_string();
+    std::fs::write(dir.path().join(format!("{corrupt}.json")), "{trunc").unwrap();
+
+    // Sweep at a time taken after the files were written: sweep skips files
+    // whose mtime is ahead of `now`, and `now` is in whole seconds, so a write
+    // that crosses a second boundary would otherwise be skipped.
+    let sweep_now = kept::now_unix();
+    assert_eq!(kept::sweep(dir.path(), sweep_now), 1);
+    assert!(dir.path().join("settings.json").exists());
+    assert!(dir.path().join("notes.json").exists());
+    assert!(live_path.exists());
+    let mtime = std::fs::metadata(&live_path).unwrap().modified().unwrap();
+    assert_eq!(
+        mtime
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs(),
+        k.expires_unix
+    );
+}
+
+/// A read error (here: no permission) must not delete a report: it may be
+/// transient, e.g. running out of file descriptors under load.
+#[cfg(unix)]
+#[test]
+fn test_sweep_leaves_unreadable_report() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let report = scanned_report();
+    let now = kept::now_unix();
+    let id = uuid::Uuid::new_v4().to_string();
+    kept::save(dir.path(), &id, &report, 1, 10, now).unwrap();
+    let path = dir.path().join(format!("{id}.json"));
+    // Make it look due so the sweep has to read it.
+    let f = std::fs::File::options().write(true).open(&path).unwrap();
+    f.set_modified(std::time::UNIX_EPOCH).unwrap();
+    drop(f);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&path).is_ok() {
+        // Running as root: permissions can't make the file unreadable.
+        return;
+    }
+    assert_eq!(kept::sweep(dir.path(), now), 0);
+    assert!(path.exists());
+}
+
+#[tokio::test]
+async fn test_keep_refused_at_cap_and_delete_clears_scan_cache() {
+    let uploads = tempfile::tempdir().unwrap();
+    let kept_dir = tempfile::tempdir().unwrap();
+    let config = Config {
+        keep_max: 1,
+        ..keeping_config(uploads.path(), kept_dir.path())
+    };
+    let app = make_app(config);
+
+    let resp = scan_with(&app, fixture_ipa(), "?keep=1").await;
+    let h = resp.headers();
+    let token = h["x-pavise-delete-token"].to_str().unwrap().to_string();
+    let scan_id = h["x-pavise-scan-id"].to_str().unwrap().to_string();
+
+    // At the cap: the scan succeeds, but nothing more is kept.
+    let resp = scan_with(&app, fixture_ipa(), "?keep=1").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(resp.headers().get("x-pavise-delete-token").is_none());
+    assert_eq!(json_files(kept_dir.path()), 1);
+
+    // Deleting drops the report from the hash cache too: the same file is
+    // scanned afresh, not served as a cached result.
+    assert_eq!(
+        send(&app, delete_req(&scan_id, Some(&token))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let id = upload(&app, fixture_ipa()).await;
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/upload/{id}/scan"))
+        .extension(test_addr())
+        .body(Body::empty())
+        .unwrap();
+    let (status, html) = send(&app, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !html.contains("rs-cached"),
+        "deleted report served from cache"
+    );
+}
