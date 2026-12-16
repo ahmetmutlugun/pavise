@@ -28,9 +28,15 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-      - run: cargo install cargo-audit --locked
       - run: cargo build --all-targets
       - run: cargo test --all-targets -- --nocapture
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo fmt --check
-      - run: cargo audit
+      # Prebuilt binary (`cargo install` compiled it for 2-4 min per job). The audit only
+      # reads Cargo.lock, so one OS is enough.
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - if: runner.os == 'Linux'
+        run: cargo audit
