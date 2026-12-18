@@ -184,7 +184,7 @@ pub enum Origin {
     Library,
 }
 
-fn demote(severity: Severity) -> Severity {
+pub(crate) fn demote(severity: Severity) -> Severity {
     match severity {
         Severity::High => Severity::Warning,
         Severity::Warning => Severity::Info,

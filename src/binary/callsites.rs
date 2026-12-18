@@ -33,8 +33,13 @@ pub struct Callers {
 /// Callers of `symbols` in an arm64 (or fat with arm64) Mach-O, or `None` when
 /// the binary has no debug map to attribute calls with.
 pub fn callers(data: &[u8], symbols: &[&str]) -> Option<Callers> {
+    with_arm64(data, |m, d| callers_in(m, d, symbols))
+}
+
+/// Run `f` on the arm64 slice of a thin or fat Mach-O.
+fn with_arm64<T>(data: &[u8], f: impl FnOnce(&MachO, &[u8]) -> Option<T>) -> Option<T> {
     match Mach::parse(data).ok()? {
-        Mach::Binary(m) => callers_in(&m, data, symbols),
+        Mach::Binary(m) => f(&m, data),
         Mach::Fat(fat) => {
             let arch = fat
                 .arches()
@@ -43,9 +48,30 @@ pub fn callers(data: &[u8], symbols: &[&str]) -> Option<Callers> {
                 .find(|a| a.cputype == CPU_TYPE_ARM64)?;
             let start = arch.offset as usize;
             let slice = data.get(start..start.checked_add(arch.size as usize)?)?;
-            callers_in(&MachO::parse(slice, 0).ok()?, slice, symbols)
+            f(&MachO::parse(slice, 0).ok()?, slice)
         }
     }
+}
+
+/// `__TEXT,__text`: its address and bytes.
+fn text_section<'a>(macho: &MachO<'a>) -> Option<(u64, &'a [u8])> {
+    macho
+        .segments
+        .iter()
+        .filter_map(|seg| seg.sections().ok())
+        .flatten()
+        .find(|(s, _)| s.segname().ok() == Some("__TEXT") && s.name().ok() == Some("__text"))
+        .map(|(s, bytes)| (s.addr, bytes))
+}
+
+/// Target of a `BL`/`B` (tail call) at `pc`, or `None` for other instructions.
+fn branch_target(ins: u32, pc: u64) -> Option<u64> {
+    // BL (0x94…) and B (0x14…) with a signed 26-bit word offset.
+    if ins & 0x7c00_0000 != 0x1400_0000 {
+        return None;
+    }
+    let offset = (((ins & 0x03ff_ffff) << 6) as i32 >> 6) as i64 * 4;
+    Some(pc.wrapping_add(offset as u64))
 }
 
 fn callers_in(macho: &MachO, data: &[u8], wanted: &[&str]) -> Option<Callers> {
@@ -57,33 +83,20 @@ fn callers_in(macho: &MachO, data: &[u8], wanted: &[&str]) -> Option<Callers> {
         return None;
     }
     let stubs = stub_targets(macho, data, wanted);
-    let text = macho
-        .segments
-        .iter()
-        .filter_map(|seg| seg.sections().ok())
-        .flatten()
-        .find(|(s, _)| s.segname().ok() == Some("__TEXT") && s.name().ok() == Some("__text"));
-
     let mut out = Callers {
         app_module: main_module(macho, &functions),
         ..Default::default()
     };
-    let Some((text, bytes)) = text else {
+    let Some((text_addr, bytes)) = text_section(macho) else {
         return Some(out);
     };
     if stubs.is_empty() {
         return Some(out);
     }
     for (i, word) in bytes.as_chunks::<4>().0.iter().enumerate() {
-        let ins = u32::from_le_bytes(*word);
-        // BL (0x94…) and B (0x14…, tail calls) with a signed 26-bit word offset.
-        if ins & 0x7c00_0000 != 0x1400_0000 {
-            continue;
-        }
-        let pc = text.addr + 4 * i as u64;
-        let offset = (((ins & 0x03ff_ffff) << 6) as i32 >> 6) as i64 * 4;
-        let target = pc.wrapping_add(offset as u64);
-        let Some(name) = stubs.get(&target) else {
+        let pc = text_addr + 4 * i as u64;
+        let Some(name) = branch_target(u32::from_le_bytes(*word), pc).and_then(|t| stubs.get(&t))
+        else {
             continue;
         };
         let Some(module) = function_at(&functions, pc) else {
@@ -96,6 +109,209 @@ fn callers_in(macho: &MachO, data: &[u8], wanted: &[&str]) -> Option<Callers> {
             .or_default() += 1;
     }
     Some(out)
+}
+
+/// One call to an import, with the argument registers whose value was a
+/// constant at the call site.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstCall {
+    /// Import name (`_CCCrypt`).
+    pub symbol: String,
+    /// Address of the `BL`/`B`.
+    pub pc: u64,
+    /// Value of each requested register (`regs[i]`), when it is a known
+    /// immediate; `None` when it was loaded, computed or set elsewhere.
+    pub args: Vec<Option<u64>>,
+    /// Calling module from the debug map, when the binary has one.
+    pub module: Option<String>,
+}
+
+/// Calls to the `wanted` imports.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ConstCalls {
+    /// Module containing `_main` (needs a debug map).
+    pub app_module: Option<String>,
+    pub calls: Vec<ConstCall>,
+}
+
+/// Every direct call to one of `wanted` in an arm64 Mach-O, with the
+/// constant values of the argument registers `regs` (0 = x0/w0). Unlike
+/// [`callers`] this needs no debug map; with one, calls carry their module.
+/// `None` when the binary is not arm64 or imports none of `wanted`.
+pub fn const_args(data: &[u8], wanted: &[&str], regs: &[u8]) -> Option<ConstCalls> {
+    with_arm64(data, |m, d| const_args_in(m, d, wanted, regs))
+}
+
+fn const_args_in(macho: &MachO, data: &[u8], wanted: &[&str], regs: &[u8]) -> Option<ConstCalls> {
+    if macho.header.cputype != CPU_TYPE_ARM64 || wanted.is_empty() {
+        return None;
+    }
+    let stubs = stub_targets(macho, data, wanted);
+    if stubs.is_empty() {
+        return None;
+    }
+    let (text_addr, bytes) = text_section(macho)?;
+    let functions = debug_map_functions(macho);
+    let mut out = ConstCalls {
+        app_module: main_module(macho, &functions),
+        calls: Vec::new(),
+    };
+    let words = bytes.as_chunks::<4>().0;
+    for (i, word) in words.iter().enumerate() {
+        let pc = text_addr + 4 * i as u64;
+        let Some(name) = branch_target(u32::from_le_bytes(*word), pc).and_then(|t| stubs.get(&t))
+        else {
+            continue;
+        };
+        out.calls.push(ConstCall {
+            symbol: name.clone(),
+            pc,
+            args: regs.iter().map(|&r| const_reg(&words[..i], r)).collect(),
+            module: function_at(&functions, pc).map(str::to_string),
+        });
+    }
+    Some(out)
+}
+
+/// How far back from a call to look for the instruction that set an
+/// argument register. Argument setup sits right before the call.
+const MAX_LOOKBACK: usize = 24;
+
+/// The value register `reg` holds after the last of `before`, when the
+/// straight-line code just before it set it to an immediate: `MOVZ`, `MOVN`,
+/// `ORR wN, wzr, #imm` (the `MOV` aliases), possibly through `MOV wN, wM`.
+/// Any branch ends the search (another path may reach the call), and any
+/// other write to the register makes the value unknown.
+fn const_reg(before: &[[u8; 4]], reg: u8) -> Option<u64> {
+    let mut reg = reg as u32;
+    for word in before.iter().rev().take(MAX_LOOKBACK) {
+        let ins = u32::from_le_bytes(*word);
+        if is_branch(ins) {
+            return None;
+        }
+        let sf = ins >> 31 == 1;
+        let width_mask = if sf { u64::MAX } else { u32::MAX as u64 };
+        // Loads and stores (op0 = x1x0).
+        if ins & 0x0a00_0000 == 0x0800_0000 {
+            match load_store_effect(ins, reg) {
+                Effect::None => continue,
+                Effect::Clobbers => return None,
+            }
+        }
+        if ins & 0x1f != reg {
+            continue;
+        }
+        // MOVZ: imm16 << (16 × hw).
+        if ins & 0x7f80_0000 == 0x5280_0000 {
+            let shift = 16 * ((ins >> 21) & 3);
+            return Some((((ins >> 5) & 0xffff) as u64) << shift & width_mask);
+        }
+        // MOVN: !(imm16 << (16 × hw)).
+        if ins & 0x7f80_0000 == 0x1280_0000 {
+            let shift = 16 * ((ins >> 21) & 3);
+            return Some(!((((ins >> 5) & 0xffff) as u64) << shift) & width_mask);
+        }
+        // ORR (immediate) from the zero register.
+        if ins & 0x7f80_03e0 == 0x3200_03e0 {
+            let n = (ins >> 22) & 1;
+            return decode_bit_mask(n, (ins >> 16) & 0x3f, (ins >> 10) & 0x3f, sf);
+        }
+        // ORR (shifted register, no shift) from the zero register: MOV wN, wM.
+        if ins & 0x7fe0_ffe0 == 0x2a00_03e0 {
+            reg = (ins >> 16) & 0x1f;
+            if reg == 31 {
+                return Some(0); // MOV wN, wzr
+            }
+            continue;
+        }
+        return None;
+    }
+    None
+}
+
+enum Effect {
+    /// Leaves `reg` as it was.
+    None,
+    /// May write `reg`.
+    Clobbers,
+}
+
+/// What a load/store instruction does to `reg`. Plain stores (single or
+/// pair, general registers) only read their data registers; everything else
+/// that names `reg` in a register field (loads, exclusives with a status
+/// register, base write-back) is treated as a write.
+fn load_store_effect(ins: u32, reg: u32) -> Effect {
+    let (rt, rn, rt2, rs) = (
+        ins & 0x1f,
+        (ins >> 5) & 0x1f,
+        (ins >> 10) & 0x1f,
+        (ins >> 16) & 0x1f,
+    );
+    let general = ins & (1 << 26) == 0;
+    let pair = ins & 0x3a00_0000 == 0x2800_0000;
+    let unsigned_imm = ins & 0x3b00_0000 == 0x3900_0000;
+    let imm9 = ins & 0x3b20_0000 == 0x3800_0000;
+    let reg_offset = ins & 0x3b20_0c00 == 0x3820_0800;
+    // Pre/post-index forms write the base register back.
+    let writeback = (pair && (ins >> 23) & 1 == 1) || (imm9 && (ins >> 10) & 1 == 1);
+    let plain_store = general
+        && if pair {
+            ins & (1 << 22) == 0
+        } else {
+            (unsigned_imm || imm9 || reg_offset) && (ins >> 22) & 3 == 0
+        };
+    if plain_store {
+        if writeback && rn == reg {
+            return Effect::Clobbers;
+        }
+        return Effect::None;
+    }
+    if rt == reg || rn == reg || rt2 == reg || rs == reg {
+        Effect::Clobbers
+    } else {
+        Effect::None
+    }
+}
+
+/// B, BL, B.cond, CBZ/CBNZ, TBZ/TBNZ, BR/BLR/RET (and their PAC forms).
+fn is_branch(ins: u32) -> bool {
+    ins & 0x7c00_0000 == 0x1400_0000
+        || ins & 0xff00_0010 == 0x5400_0000
+        || ins & 0x7e00_0000 == 0x3400_0000
+        || ins & 0x7e00_0000 == 0x3600_0000
+        || ins & 0xfe00_0000 == 0xd600_0000
+}
+
+/// A64 `DecodeBitMasks` for logical immediates (the `wmask`).
+fn decode_bit_mask(n: u32, immr: u32, imms: u32, sf: bool) -> Option<u64> {
+    let combined = (n << 6) | (!imms & 0x3f);
+    if combined == 0 || (!sf && n == 1) {
+        return None;
+    }
+    let len = 31 - combined.leading_zeros();
+    if len < 1 {
+        return None;
+    }
+    let size = 1u32 << len;
+    let levels = size - 1;
+    let (s, r) = (imms & levels, immr & levels);
+    if s == levels {
+        return None;
+    }
+    let welem = (1u64 << (s + 1)) - 1;
+    let elem = if size == 64 {
+        welem.rotate_right(r)
+    } else {
+        let mask = (1u64 << size) - 1;
+        ((welem >> r) | (welem << (size - r))) & mask
+    };
+    let mut value = 0u64;
+    let mut at = 0;
+    while at < 64 {
+        value |= elem << at;
+        at += size;
+    }
+    Some(if sf { value } else { value & u32::MAX as u64 })
 }
 
 /// A function's address range and the module of the object file it came from.
@@ -278,15 +494,38 @@ pub fn module_of_object(path: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Synthetic binaries shared with `symbols` tests.
+/// Synthetic binaries shared with `symbols` and `ciphers` tests.
 #[cfg(test)]
 pub(crate) mod tests_support {
     use super::*;
 
-    /// arm64 executable: `_main` (App.build) calls strcpy; `_dep` (from
-    /// libPods-App-Dep.a) calls strcpy and tail-calls rand. Section addresses
-    /// equal file offsets.
-    pub fn macho_with_calls() -> Vec<u8> {
+    /// A function in the debug map: object path, name, first instruction
+    /// index and length in instructions.
+    pub type DebugFn<'a> = (&'a str, &'a str, u32, u32);
+
+    /// `BL`/`B` (`op` 0x9400_0000 / 0x1400_0000) from `pc` to `target`.
+    pub fn branch(op: u32, pc: u32, target: u32) -> u32 {
+        op | ((target.wrapping_sub(pc) / 4) & 0x03ff_ffff)
+    }
+
+    /// `MOVZ wN, #imm`.
+    pub fn movz(rd: u32, imm: u32) -> u32 {
+        0x5280_0000 | (imm & 0xffff) << 5 | rd
+    }
+
+    pub const NOP: u32 = 0xd503_201f;
+
+    /// arm64 executable whose `__text` is `text(text_off, stub_addr)` and
+    /// whose `__stubs` has one 12-byte stub per import (`stub_addr(i)` is
+    /// stub *i*'s address). `functions` become N_OSO/N_FUN debug-map stabs;
+    /// `_main` is defined at the first instruction. Section addresses equal
+    /// file offsets.
+    pub fn build_macho(
+        text_len: u32,
+        text: impl Fn(u32, &dyn Fn(usize) -> u32) -> Vec<u32>,
+        imports: &[&str],
+        functions: &[DebugFn],
+    ) -> Vec<u8> {
         fn name16(s: &str) -> [u8; 16] {
             let mut n = [0u8; 16];
             n[..s.len()].copy_from_slice(s.as_bytes());
@@ -296,45 +535,30 @@ pub(crate) mod tests_support {
         let (seg_len, symtab_len, dysymtab_len) = (72 + 2 * 80, 24u32, 80u32);
         let cmds_len = seg_len + symtab_len + dysymtab_len;
         let text_off = 32 + cmds_len;
-        let stubs_off = text_off + 32;
-        let sym_off = stubs_off + 24;
+        let stubs_off = text_off + 4 * text_len;
+        let stubs_len = 12 * imports.len() as u32;
+        let sym_off = stubs_off + stubs_len;
+        let stub_addr = |i: usize| stubs_off + 12 * i as u32;
+        let code = text(text_off, &stub_addr);
+        assert_eq!(code.len() as u32, text_len);
 
-        let bl = |op: u32, pc: u32, target: u32| op | ((target.wrapping_sub(pc) / 4) & 0x03ff_ffff);
-        let nop = 0xd503_201f;
-        let (strcpy_stub, rand_stub) = (stubs_off, stubs_off + 12);
-        let text = [
-            bl(0x9400_0000, text_off, strcpy_stub),
-            nop,
-            nop,
-            nop,
-            bl(0x9400_0000, text_off + 16, strcpy_stub),
-            bl(0x1400_0000, text_off + 20, rand_stub),
-            nop,
-            nop,
-        ];
-
-        let obj_app = "/b/Intermediates.noindex/App.build/Release-iphoneos/App.build/Objects-normal/arm64/main.o";
-        let obj_dep = "/b/Build/libPods-App-Dep.a(x.o)";
         // (name, n_type, n_value)
-        let syms: Vec<(&str, u8, u64)> = vec![
-            ("/src/", N_SO, 0),
-            ("main.m", N_SO, 0),
-            (obj_app, N_OSO, 0),
-            ("_main", N_FUN, text_off as u64),
-            ("", N_FUN, 16),
-            ("", N_SO, 0),
-            ("/src/", N_SO, 0),
-            ("x.c", N_SO, 0),
-            (obj_dep, N_OSO, 0),
-            ("_dep", N_FUN, text_off as u64 + 16),
-            ("", N_FUN, 16),
-            ("", N_SO, 0),
-            ("_main", 0x0f, text_off as u64), // N_SECT | N_EXT
-            ("_rand", 0x01, 0),               // undefined external
-            ("_strcpy", 0x01, 0),
-        ];
+        let mut syms: Vec<(&str, u8, u64)> = Vec::new();
+        for (obj, name, start, len) in functions {
+            syms.extend([
+                ("/src/", N_SO, 0),
+                ("x.c", N_SO, 0),
+                (*obj, N_OSO, 0),
+                (*name, N_FUN, (text_off + 4 * start) as u64),
+                ("", N_FUN, 4 * *len as u64),
+                ("", N_SO, 0),
+            ]);
+        }
+        syms.push(("_main", 0x0f, text_off as u64)); // N_SECT | N_EXT
+        let first_import = syms.len() as u32;
+        syms.extend(imports.iter().map(|name| (*name, 0x01, 0))); // undefined external
         let indirect_off = sym_off + 16 * syms.len() as u32;
-        let str_off = indirect_off + 8;
+        let str_off = indirect_off + 4 * imports.len() as u32;
         let mut strtab = vec![0u8];
         let mut nlists = Vec::new();
         for (name, n_type, value) in &syms {
@@ -376,8 +600,8 @@ pub(crate) mod tests_support {
         b.extend((file_len as u64).to_le_bytes());
         words(&mut b, &[5, 5, 2, 0]);
         for (name, off, size, flags, reserved1, reserved2) in [
-            ("__text", text_off, 32u32, 0x8000_0400u32, 0u32, 0u32),
-            ("__stubs", stubs_off, 24, 0x8000_0408, 0, 12),
+            ("__text", text_off, 4 * text_len, 0x8000_0400u32, 0u32, 0u32),
+            ("__stubs", stubs_off, stubs_len, 0x8000_0408, 0, 12),
         ] {
             b.extend(name16(name));
             b.extend(name16("__TEXT"));
@@ -400,15 +624,48 @@ pub(crate) mod tests_support {
         dysymtab[0] = 0xb;
         dysymtab[1] = dysymtab_len;
         dysymtab[14] = indirect_off;
-        dysymtab[15] = 2;
+        dysymtab[15] = imports.len() as u32;
         words(&mut b, &dysymtab);
         assert_eq!(b.len() as u32, text_off);
-        words(&mut b, &text);
-        b.extend([0u8; 24]); // stub bodies are never decoded
+        words(&mut b, &code);
+        b.extend(vec![0u8; stubs_len as usize]); // stub bodies are never decoded
         b.extend(nlists);
-        words(&mut b, &[14, 13]); // stub 0 → _strcpy, stub 1 → _rand
+        let indirect: Vec<u32> = (0..imports.len() as u32)
+            .map(|i| first_import + i)
+            .collect();
+        words(&mut b, &indirect);
         b.extend(strtab);
         b
+    }
+
+    /// arm64 executable: `_main` (App.build) calls strcpy; `_dep` (from
+    /// libPods-App-Dep.a) calls strcpy and tail-calls rand.
+    pub fn macho_with_calls() -> Vec<u8> {
+        build_macho(
+            8,
+            |t, stub| {
+                vec![
+                    branch(0x9400_0000, t, stub(0)),
+                    NOP,
+                    NOP,
+                    NOP,
+                    branch(0x9400_0000, t + 16, stub(0)),
+                    branch(0x1400_0000, t + 20, stub(1)),
+                    NOP,
+                    NOP,
+                ]
+            },
+            &["_strcpy", "_rand"],
+            &[
+                (
+                    "/b/Intermediates.noindex/App.build/Release-iphoneos/App.build/Objects-normal/arm64/main.o",
+                    "_main",
+                    0,
+                    4,
+                ),
+                ("/b/Build/libPods-App-Dep.a(x.o)", "_dep", 4, 4),
+            ],
+        )
     }
 }
 
@@ -479,5 +736,81 @@ mod tests {
     #[test]
     fn non_macho_has_no_callers() {
         assert_eq!(callers(b"not a binary", &["_strcpy"]), None);
+    }
+
+    fn regs(ws: &[u32], reg: u8) -> Option<u64> {
+        let words: Vec<[u8; 4]> = ws.iter().map(|w| w.to_le_bytes()).collect();
+        const_reg(&words, reg)
+    }
+
+    #[test]
+    fn immediate_forms() {
+        use super::tests_support::movz;
+        assert_eq!(regs(&[movz(1, 1)], 1), Some(1));
+        assert_eq!(regs(&[0x52a0_0021], 1), Some(0x1_0000)); // movz w1, #1, lsl #16
+        assert_eq!(regs(&[0x1280_0001], 1), Some(0xffff_ffff)); // movn w1, #0
+        assert_eq!(regs(&[0x3200_03e1], 1), Some(1)); // orr w1, wzr, #1
+        assert_eq!(regs(&[0x321f_07e1], 1), Some(6)); // orr w1, wzr, #6
+        assert_eq!(regs(&[0x3200_f3e1], 1), Some(0x5555_5555)); // orr w1, wzr, #0x55555555
+        assert_eq!(regs(&[0xb240_1fe1], 1), Some(0xff)); // orr x1, xzr, #0xff
+                                                         // movz w8, #2; mov w1, w8
+        assert_eq!(regs(&[movz(8, 2), 0x2a08_03e1], 1), Some(2));
+        assert_eq!(regs(&[0x2a1f_03e1], 1), Some(0)); // mov w1, wzr
+                                                      // The last write wins; other registers are skipped.
+        assert_eq!(regs(&[movz(1, 1), movz(2, 9), movz(1, 5)], 1), Some(5));
+    }
+
+    #[test]
+    fn unknown_values() {
+        use super::tests_support::{movz, NOP};
+        assert_eq!(regs(&[NOP], 1), None);
+        // Loaded from memory: ldr w1, [x0].
+        assert_eq!(regs(&[movz(1, 1), 0xb940_0001], 1), None);
+        // ldp x0, x1, [sp] writes x1 as Rt2.
+        assert_eq!(regs(&[movz(1, 1), 0xa940_07e0], 1), None);
+        // add w1, w1, #1.
+        assert_eq!(regs(&[movz(1, 1), 0x1100_0421], 1), None);
+        // A branch between the set and the call: another path may set it.
+        assert_eq!(regs(&[movz(1, 1), 0x3400_0040], 1), None); // cbz w0
+        assert_eq!(regs(&[movz(1, 1), 0x5400_0040], 1), None); // b.eq
+        assert_eq!(regs(&[movz(1, 1), 0x9400_0010], 1), None); // bl
+                                                               // Too far back.
+        let mut far = vec![movz(1, 1)];
+        far.extend(std::iter::repeat_n(NOP, MAX_LOOKBACK));
+        assert_eq!(regs(&far, 1), None);
+    }
+
+    #[test]
+    fn stores_do_not_clobber() {
+        use super::tests_support::movz;
+        // str w1, [sp, #8]; stp x1, x2, [sp]
+        assert_eq!(regs(&[movz(1, 4), 0xb900_0be1, 0xa900_0be1], 1), Some(4));
+        // str w1, [x1], #4 writes x1 back.
+        assert_eq!(regs(&[movz(1, 4), 0xb800_4421], 1), None);
+    }
+
+    #[test]
+    fn const_args_without_debug_map() {
+        use super::tests_support::{branch, build_macho, movz};
+        let data = build_macho(
+            4,
+            |t, stub| {
+                vec![
+                    movz(1, 1),
+                    0xb940_0002,
+                    movz(0, 0),
+                    branch(0x9400_0000, t + 12, stub(0)),
+                ]
+            },
+            &["_CCCrypt"],
+            &[],
+        );
+        let c = const_args(&data, &["_CCCrypt"], &[1, 2]).expect("arm64 with import");
+        assert_eq!(c.app_module, None);
+        assert_eq!(c.calls.len(), 1);
+        assert_eq!(c.calls[0].symbol, "_CCCrypt");
+        assert_eq!(c.calls[0].args, [Some(1), None]);
+        assert_eq!(c.calls[0].module, None);
+        assert_eq!(const_args(&data, &["_strcpy"], &[1]), None);
     }
 }

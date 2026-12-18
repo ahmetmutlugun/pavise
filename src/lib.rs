@@ -259,6 +259,11 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                         let mut sym_findings =
                             symbol_scanner.scan(&result.api_imports(), bin_path, Origin::App);
                         symbols::attribute_callers(&mut sym_findings, bin_data);
+                        sym_findings.extend(ciphers::scan_cipher_calls(
+                            bin_data,
+                            bin_path,
+                            Origin::App,
+                        ));
                         let mut findings = result.findings;
                         findings.extend(sym_findings);
                         (Some(result.binary_info), findings, result.imports)
@@ -386,8 +391,13 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             if framework_paths.contains(f.path.as_str()) {
                 scan.framework = match macho::analyze(&data, &f.path) {
                     Ok(result) => {
-                        let api_findings =
+                        let mut api_findings =
                             symbol_scanner.scan(&result.api_imports(), &f.path, Origin::Library);
+                        api_findings.extend(ciphers::scan_cipher_calls(
+                            &data,
+                            &f.path,
+                            Origin::Library,
+                        ));
                         let mut findings = result.findings;
                         findings.extend(api_findings);
                         Some((result.binary_info, findings))
@@ -1328,8 +1338,8 @@ fn scan_strings(
         }
     }
 
-    // Weak cipher scan — runs on all file types; CommonCrypto constants
-    // appear as C string literals in Mach-O __TEXT,__cstring sections.
+    // Weak cipher names in text (headers, source, debug strings). Compiled
+    // calls carry integers, not names: `ciphers::scan_cipher_calls` reads those.
     let cipher_findings = ciphers::scan_for_weak_ciphers(&text, &f.path);
 
     // Bare IPv4 addresses not already inside a URL scheme
@@ -1386,6 +1396,7 @@ fn analyze_extension(
     };
     let mut api_findings = scanner.scan(&result.api_imports(), path, Origin::App);
     symbols::attribute_callers(&mut api_findings, data);
+    api_findings.extend(ciphers::scan_cipher_calls(data, path, Origin::App));
     let mut findings = result.findings;
     findings.extend(api_findings);
     if let Some(ent) = entitlements::extract_from_binary(data) {
