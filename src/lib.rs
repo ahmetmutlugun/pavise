@@ -256,8 +256,12 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             if let (Some(bin_file), Some(bin_data)) = (main_binary, main_data.as_deref()) {
                 match macho::analyze(bin_data, &bin_file.path) {
                     Ok(result) => {
-                        let mut sym_findings =
-                            symbol_scanner.scan(&result.api_imports(), bin_path, Origin::App);
+                        let mut sym_findings = symbol_scanner.scan(
+                            &result.api_imports(),
+                            bin_path,
+                            Origin::App,
+                            Some(bin_data),
+                        );
                         symbols::attribute_callers(&mut sym_findings, bin_data);
                         sym_findings.extend(ciphers::scan_cipher_calls(
                             bin_data,
@@ -391,8 +395,12 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             if framework_paths.contains(f.path.as_str()) {
                 scan.framework = match macho::analyze(&data, &f.path) {
                     Ok(result) => {
-                        let mut api_findings =
-                            symbol_scanner.scan(&result.api_imports(), &f.path, Origin::Library);
+                        let mut api_findings = symbol_scanner.scan(
+                            &result.api_imports(),
+                            &f.path,
+                            Origin::Library,
+                            Some(&data),
+                        );
                         api_findings.extend(ciphers::scan_cipher_calls(
                             &data,
                             &f.path,
@@ -1394,7 +1402,7 @@ fn analyze_extension(
             return None;
         }
     };
-    let mut api_findings = scanner.scan(&result.api_imports(), path, Origin::App);
+    let mut api_findings = scanner.scan(&result.api_imports(), path, Origin::App, Some(data));
     symbols::attribute_callers(&mut api_findings, data);
     api_findings.extend(ciphers::scan_cipher_calls(data, path, Origin::App));
     let mut findings = result.findings;
