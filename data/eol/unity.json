@@ -3,9 +3,16 @@
   "label": "Unity",
   "releases": [
     {
-      "name": "6000.6",
+      "name": "6000.7",
       "isEol": false,
-      "eolFrom": null,
+      "eolFrom": "2028-12-09",
+      "isEoes": false,
+      "eoesFrom": "2029-12-09"
+    },
+    {
+      "name": "6000.6",
+      "isEol": true,
+      "eolFrom": "2026-12-09",
       "isEoes": null,
       "eoesFrom": null
     },
