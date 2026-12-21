@@ -3,13 +3,21 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use crate::binary::callsites::{self, ConstCall};
 use crate::types::{Finding, Severity};
 
 #[derive(Debug, Deserialize)]
 pub struct ApiRule {
     pub id: String,
     pub title: String,
+    /// Any one of these imported fires the rule.
+    #[serde(default)]
     pub symbols: Vec<String>,
+    /// Imports that only mean something together: the rule fires when every
+    /// symbol of one group is imported *and* called from one stretch of code
+    /// (each alone is ordinary API use; see [`GROUP_SPAN`]).
+    #[serde(default)]
+    pub all_of: Vec<Vec<String>>,
     pub severity: SeverityDef,
     #[serde(default)]
     pub cwe: Option<String>,
@@ -65,8 +73,15 @@ impl SymbolScanner {
 
     /// Findings for the rules `imports` match, attributed to `binary` (its
     /// archive path). Imports of a bundled framework are third-party code the
-    /// app may never reach, so their severity drops one level.
-    pub fn scan(&self, imports: &[String], binary: &str, origin: Origin) -> Vec<Finding> {
+    /// app may never reach, so their severity drops one level. `all_of`
+    /// groups need the binary's `code` to check where they are called.
+    pub fn scan(
+        &self,
+        imports: &[String],
+        binary: &str,
+        origin: Origin,
+        code: Option<&[u8]>,
+    ) -> Vec<Finding> {
         let import_set: HashSet<&str> = imports.iter().map(|s| s.as_str()).collect();
 
         // Track which rules fired and which symbols matched
@@ -76,12 +91,34 @@ impl SymbolScanner {
                 rule_hits.entry(rule_idx).or_default().push(sym);
             }
         }
+        let groups: Vec<(usize, &Vec<String>)> = self
+            .rules
+            .iter()
+            .enumerate()
+            .flat_map(|(i, r)| r.all_of.iter().map(move |g| (i, g)))
+            .filter(|(_, g)| !g.is_empty() && g.iter().all(|s| import_set.contains(s.as_str())))
+            .collect();
+        if let (Some(code), false) = (code, groups.is_empty()) {
+            let wanted: Vec<&str> = groups
+                .iter()
+                .flat_map(|(_, g)| g.iter().map(String::as_str))
+                .collect();
+            if let Some(found) = callsites::const_args(code, &wanted, &[]) {
+                for (idx, group) in groups {
+                    if colocated(&found.calls, group) {
+                        let hits = rule_hits.entry(idx).or_default();
+                        hits.extend(group.iter().map(String::as_str));
+                    }
+                }
+            }
+        }
 
         let name = binary_name(binary);
         rule_hits
             .into_iter()
             .map(|(idx, mut matched_syms)| {
                 matched_syms.sort_unstable();
+                matched_syms.dedup();
                 let rule = &self.rules[idx];
                 let severity = Severity::from(&rule.severity);
                 let (severity, description) = match origin {
@@ -117,6 +154,43 @@ impl SymbolScanner {
             })
             .collect()
     }
+}
+
+/// Largest stretch of code (bytes) that one `all_of` group's call sites may
+/// span. Hand-written pinning lives in one source file, so its calls sit
+/// within a few KB (2.2 KB in the test apps); a group assembled from
+/// unrelated libraries (Alamofire's chain access, a crypto pod's key export)
+/// spans hundreds of KB.
+const GROUP_SPAN: u64 = 16 * 1024;
+
+/// Whether some window of `GROUP_SPAN` bytes holds a call to every symbol of
+/// `group`.
+fn colocated(calls: &[ConstCall], group: &[String]) -> bool {
+    let mut sites: Vec<(u64, usize)> = calls
+        .iter()
+        .filter_map(|c| group.iter().position(|g| *g == c.symbol).map(|i| (c.pc, i)))
+        .collect();
+    sites.sort_unstable();
+    let mut counts = vec![0usize; group.len()];
+    let (mut covered, mut lo) = (0, 0);
+    for &(pc, i) in &sites {
+        if counts[i] == 0 {
+            covered += 1;
+        }
+        counts[i] += 1;
+        while pc - sites[lo].0 > GROUP_SPAN {
+            let j = sites[lo].1;
+            counts[j] -= 1;
+            if counts[j] == 0 {
+                covered -= 1;
+            }
+            lo += 1;
+        }
+        if covered == group.len() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Name the modules that call each import in `findings` (from [`scan`] on
@@ -184,7 +258,7 @@ pub enum Origin {
     Library,
 }
 
-fn demote(severity: Severity) -> Severity {
+pub(crate) fn demote(severity: Severity) -> Severity {
     match severity {
         Severity::High => Severity::Warning,
         Severity::Warning => Severity::Info,
@@ -212,12 +286,76 @@ mod tests {
             &imports,
             "Payload/UTM.app/Frameworks/ssl.1.1.framework/ssl.1.1",
             Origin::Library,
+            None,
         );
         assert_eq!(lib[0].severity, Severity::Warning);
         assert_eq!(lib[0].evidence, ["ssl.1.1.framework: _DES_set_key"]);
-        let app = scanner.scan(&imports, "Payload/UTM.app/UTM", Origin::App);
+        let app = scanner.scan(&imports, "Payload/UTM.app/UTM", Origin::App, None);
         assert_eq!(app[0].severity, Severity::High);
         assert_eq!(app[0].evidence, ["UTM: _DES_set_key"]);
+    }
+
+    const SPKI: [&str; 4] = [
+        "_SecTrustEvaluateWithError",
+        "_SecTrustCopyCertificateChain",
+        "_SecCertificateCopyKey",
+        "_SecKeyCopyExternalRepresentation",
+    ];
+
+    /// Calls each SPKI import once; the last call sits `gap` bytes later.
+    fn spki_binary(gap: u32) -> Vec<u8> {
+        use crate::binary::callsites::tests_support::{branch, build_macho, NOP};
+        let filler = gap / 4 - 1;
+        build_macho(
+            4 + filler,
+            |t, stub| {
+                let mut v: Vec<u32> = (0..3)
+                    .map(|i| branch(0x9400_0000, t + 4 * i, stub(i as usize)))
+                    .collect();
+                v.extend(std::iter::repeat_n(NOP, filler as usize));
+                let pc = t + 4 * (3 + filler);
+                v.push(branch(0x9400_0000, pc, stub(3)));
+                v
+            },
+            &SPKI,
+            &[],
+        )
+    }
+
+    #[test]
+    fn all_of_groups_fire_only_together() {
+        let scanner = SymbolScanner::load(None).unwrap();
+        let imports: Vec<String> = SPKI.iter().map(|s| s.to_string()).collect();
+        let code = spki_binary(64);
+        let f = scanner.scan(&imports, "Payload/A.app/A", Origin::App, Some(&code));
+        let pin = f
+            .iter()
+            .find(|f| f.id == "QS-API-023")
+            .expect("SPKI pinning");
+        assert_eq!(pin.evidence.len(), 4);
+        // Any three of the four are ordinary trust or key handling.
+        for missing in SPKI {
+            let partial: Vec<String> = imports.iter().filter(|s| *s != missing).cloned().collect();
+            let f = scanner.scan(&partial, "Payload/A.app/A", Origin::App, Some(&code));
+            assert!(f.iter().all(|f| f.id != "QS-API-023"), "without {missing}");
+        }
+        // Without code to check, a group never fires.
+        let f = scanner.scan(&imports, "Payload/A.app/A", Origin::App, None);
+        assert!(f.iter().all(|f| f.id != "QS-API-023"));
+    }
+
+    #[test]
+    fn all_of_group_spread_across_the_binary_does_not_fire() {
+        let scanner = SymbolScanner::load(None).unwrap();
+        let imports: Vec<String> = SPKI.iter().map(|s| s.to_string()).collect();
+        for (gap, fires) in [
+            (GROUP_SPAN as u32 - 8, true),
+            (GROUP_SPAN as u32 + 64, false),
+        ] {
+            let code = spki_binary(gap);
+            let f = scanner.scan(&imports, "Payload/A.app/A", Origin::App, Some(&code));
+            assert_eq!(f.iter().any(|f| f.id == "QS-API-023"), fires, "gap {gap}");
+        }
     }
 
     #[test]

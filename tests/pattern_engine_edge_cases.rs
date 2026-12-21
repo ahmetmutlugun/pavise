@@ -372,7 +372,7 @@ fn test_symbol_scanner_loads() {
     let scanner = pavise::binary::symbols::SymbolScanner::load(Some(&common::rules_dir()))
         .expect("Symbol rules should load");
     // Empty imports → no findings
-    let results = scanner.scan(&[], "Payload/A.app/A", Origin::App);
+    let results = scanner.scan(&[], "Payload/A.app/A", Origin::App, None);
     assert!(results.is_empty());
 }
 
@@ -380,7 +380,7 @@ fn test_symbol_scanner_loads() {
 fn test_symbol_scanner_no_panic_on_large_import_list() {
     let scanner = pavise::binary::symbols::SymbolScanner::load(Some(&common::rules_dir())).unwrap();
     let imports: Vec<String> = (0..10_000).map(|i| format!("_symbol_{}", i)).collect();
-    let results = scanner.scan(&imports, "Payload/A.app/A", Origin::App);
+    let results = scanner.scan(&imports, "Payload/A.app/A", Origin::App, None);
     // Just ensure no panic
     let _ = results;
 }

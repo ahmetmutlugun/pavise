@@ -257,6 +257,13 @@
     - _SecTrustSetAnchorCertificatesOnly
     - _OBJC_CLASS_$_TrustKit
     - _OBJC_CLASS_$_TSKPinningValidator
+  # Hand-written public-key (SPKI) pinning in urlSession(_:didReceive:): evaluate
+  # the trust, take a certificate from the chain, export its key, hash it. Each
+  # call alone is ordinary trust or key handling; only the set means pinning.
+  all_of:
+    - [_SecTrustEvaluateWithError, _SecTrustCopyCertificateChain, _SecCertificateCopyKey, _SecKeyCopyExternalRepresentation]
+    - [_SecTrustEvaluateWithError, _SecTrustGetCertificateAtIndex, _SecCertificateCopyKey, _SecKeyCopyExternalRepresentation]
+    - [_SecTrustEvaluateWithError, _SecTrustCopyKey, _SecKeyCopyExternalRepresentation]
   severity: info
   owasp_masvs: "MSTG-NETWORK-4"
   remediation: "A pinning trust API is imported; confirm the app actually configures pins for its own hosts. Ensure pins are updated before certificate expiry and that a backup pin or fallback mechanism exists to prevent a bricked app"
