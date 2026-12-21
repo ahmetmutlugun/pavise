@@ -3,6 +3,13 @@
   "label": "Godot",
   "releases": [
     {
+      "name": "4.8",
+      "isEol": false,
+      "eolFrom": null,
+      "isEoes": null,
+      "eoesFrom": null
+    },
+    {
       "name": "4.7",
       "isEol": false,
       "eolFrom": null,
@@ -18,8 +25,8 @@
     },
     {
       "name": "4.5",
-      "isEol": false,
-      "eolFrom": null,
+      "isEol": true,
+      "eolFrom": "2026-12-10",
       "isEoes": null,
       "eoesFrom": null
     },
