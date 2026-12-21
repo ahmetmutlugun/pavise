@@ -14,6 +14,10 @@
     "version": "1.0.0"
   },
   "baseline_diff": null,
+  "crypto_inventory": {
+    "public_key": [],
+    "tls_stacks": []
+  },
   "domain_intel": [],
   "domains": [
     {
@@ -301,6 +305,10 @@
     {
       "elapsed_ms": 0,
       "step": "Framework binaries: 0 analyzed in parallel"
+    },
+    {
+      "elapsed_ms": 0,
+      "step": "Crypto inventory: 0 public-key uses, 0 bundled TLS libraries"
     },
     {
       "elapsed_ms": 0,

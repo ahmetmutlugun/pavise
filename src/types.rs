@@ -246,6 +246,77 @@ pub struct ScanReport {
     pub owasp_summary: HashMap<String, Vec<String>>,
     /// Diff against a saved baseline report. Populated only when `--baseline` is used.
     pub baseline_diff: Option<DiffResult>,
+    /// Public-key algorithms and TLS libraries in the app, by quantum status.
+    /// Informational: never scored, and not reduced by `--min-severity`.
+    #[serde(default)]
+    pub crypto_inventory: CryptoInventory,
+}
+
+/// Which public-key cryptography the app references (see `docs/pqc-inventory.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CryptoInventory {
+    pub public_key: Vec<CryptoAsset>,
+    pub tls_stacks: Vec<TlsStack>,
+}
+
+/// Whether a large quantum computer would break an algorithm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum QuantumStatus {
+    Vulnerable,
+    /// Post-quantum, including hybrids with a classical algorithm.
+    PostQuantum,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CryptoPurpose {
+    KeyExchange,
+    Encryption,
+    Signature,
+    /// Only a key type is referenced; what the key does isn't visible.
+    KeyMaterial,
+}
+
+/// One public-key algorithm used for one purpose.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CryptoAsset {
+    pub algorithm: String,
+    pub purpose: CryptoPurpose,
+    pub status: QuantumStatus,
+    /// APIs that name it, e.g. `CryptoKit P256.Signing`.
+    pub apis: Vec<String>,
+    pub binaries: Vec<String>,
+}
+
+/// Whether a TLS library can do hybrid post-quantum key exchange.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HybridSupport {
+    Supported,
+    NotSupported,
+    /// The build doesn't show it.
+    Unknown,
+}
+
+impl From<bool> for HybridSupport {
+    fn from(supported: bool) -> Self {
+        if supported {
+            HybridSupport::Supported
+        } else {
+            HybridSupport::NotSupported
+        }
+    }
+}
+
+/// A TLS library shipped inside the app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TlsStack {
+    pub library: String,
+    pub version: Option<String>,
+    /// Built-in X25519MLKEM768 support.
+    pub hybrid_key_exchange: HybridSupport,
+    pub binaries: Vec<String>,
 }
 
 /// A third-party framework component with version information extracted from

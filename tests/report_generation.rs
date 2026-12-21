@@ -58,6 +58,7 @@ fn make_report(
         provisioning: None,
         owasp_summary,
         baseline_diff: None,
+        crypto_inventory: Default::default(),
     }
 }
 

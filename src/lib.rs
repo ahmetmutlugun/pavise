@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 use tracing::{debug, info, span, Level};
 
+use crate::binary::crypto_inventory;
 use crate::binary::macho;
 use crate::binary::symbols::{self, Origin, SymbolScanner};
 use crate::manifest::{entitlements, info_plist, provisioning};
@@ -289,6 +290,11 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
 
     all_findings.extend(main_binary_findings);
 
+    let mut crypto = crypto_inventory::Collector::default();
+    if let Some(path) = unpacked.main_binary_path.as_deref() {
+        crypto.add_imports(path, &main_imports);
+    }
+
     // Privacy manifest vs. required-reason APIs the main binary imports.
     let privacy_manifest = unpacked
         .bundle_prefix
@@ -334,7 +340,7 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
 
     // 3a-iii. App extensions (.appex): own executable and entitlements, run
     // in their own process but ship with — and share data with — the app.
-    let extension_results: Vec<Option<(BinaryInfo, Vec<Finding>)>> = unpacked
+    let extension_results: Vec<Option<AnalyzedBinary>> = unpacked
         .extension_binary_paths
         .par_iter()
         .filter_map(|ext_path| unpacked.archive.files.iter().find(|f| &f.path == ext_path))
@@ -344,7 +350,8 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         })
         .collect::<Result<_>>()?;
     let mut extension_binaries: Vec<BinaryInfo> = Vec::new();
-    for (bi, findings) in extension_results.into_iter().flatten() {
+    for (bi, findings, imports) in extension_results.into_iter().flatten() {
+        crypto.add_imports(&bi.path, &imports);
         all_findings.extend(findings);
         extension_binaries.push(bi);
     }
@@ -408,7 +415,7 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                         ));
                         let mut findings = result.findings;
                         findings.extend(api_findings);
-                        Some((result.binary_info, findings))
+                        Some((result.binary_info, findings, result.imports))
                     }
                     Err(e) => {
                         debug!("Failed to analyze framework {}: {}", f.path, e);
@@ -426,7 +433,8 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
 
     let mut framework_binaries: Vec<BinaryInfo> = Vec::new();
     let mut fw_finding_groups: HashMap<String, Vec<Finding>> = HashMap::new();
-    for (bi, fw_findings) in file_scans.iter_mut().filter_map(|s| s.framework.take()) {
+    for (bi, fw_findings, imports) in file_scans.iter_mut().filter_map(|s| s.framework.take()) {
+        crypto.add_imports(&bi.path, &imports);
         for f in fw_findings {
             fw_finding_groups.entry(f.id.clone()).or_default().push(f);
         }
@@ -476,6 +484,17 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     log.record(format!(
         "Framework binaries: {} analyzed in parallel",
         framework_binaries.len()
+    ));
+
+    for (path, stacks) in file_scans.iter_mut().filter_map(|s| s.tls.take()) {
+        crypto.add_tls(&path, stacks);
+    }
+    let crypto_inventory = crypto.build();
+    all_findings.extend(crypto_inventory::findings(&crypto_inventory));
+    log.record(format!(
+        "Crypto inventory: {} public-key uses, {} bundled TLS libraries",
+        crypto_inventory.public_key.len(),
+        crypto_inventory.tls_stacks.len()
     ));
 
     progress!("Scanning strings for secrets, URLs, ciphers, and emails…");
@@ -1250,13 +1269,17 @@ pub fn scan_ipa(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         provisioning: provisioning_info,
         owasp_summary,
         baseline_diff: None,
+        crypto_inventory,
     })
 }
+
+/// Protections, findings and raw imports of one framework or extension.
+type AnalyzedBinary = (BinaryInfo, Vec<Finding>, Vec<String>);
 
 /// Per-file results of the parallel pass in `scan_ipa`.
 #[derive(Default)]
 struct FileScan {
-    framework: Option<(BinaryInfo, Vec<Finding>)>,
+    framework: Option<AnalyzedBinary>,
     secrets: Vec<SecretMatch>,
     emails: Vec<String>,
     domains: Vec<DomainInfo>,
@@ -1265,6 +1288,8 @@ struct FileScan {
     bare_ips: Vec<String>,
     /// Library versions from banners in binaries and web assets
     libraries: Vec<eol::LibraryVersion>,
+    /// Path and TLS libraries of a Mach-O that has any
+    tls: Option<(String, Vec<crypto_inventory::TlsLibrary>)>,
     pinning_signal: bool,
 }
 
@@ -1289,6 +1314,8 @@ fn scan_strings(
     if is_macho(data) {
         out.libraries
             .extend(resources::sca::sdk_versions(&text, &f.path));
+        let tls = crypto_inventory::tls_libraries(data, &out.libraries);
+        out.tls = (!tls.is_empty()).then(|| (f.path.clone(), tls));
     }
     let mut secrets = pattern_engine.scan(&text, &f.path);
 
@@ -1390,11 +1417,7 @@ fn has_pinning_signal(path: &str, data: &[u8]) -> bool {
 
 /// Analyze one app-extension executable: Mach-O protections, imported APIs
 /// and its own entitlements. Entitlement evidence names the extension.
-fn analyze_extension(
-    path: &str,
-    data: &[u8],
-    scanner: &SymbolScanner,
-) -> Option<(BinaryInfo, Vec<Finding>)> {
+fn analyze_extension(path: &str, data: &[u8], scanner: &SymbolScanner) -> Option<AnalyzedBinary> {
     let result = match macho::analyze(data, path) {
         Ok(r) => r,
         Err(e) => {
@@ -1419,7 +1442,7 @@ fn analyze_extension(
             findings.push(f);
         }
     }
-    Some((result.binary_info, findings))
+    Some((result.binary_info, findings, result.imports))
 }
 
 /// Build OWASP Mobile Top 10 summary: M1..M10 → list of finding and secret

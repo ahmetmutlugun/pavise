@@ -425,3 +425,36 @@ fn test_listed_sdk_without_privacy_manifest() {
         f[0].evidence
     );
 }
+
+#[test]
+fn bundled_tls_libraries_reach_the_inventory_without_scoring() {
+    let with_strings = |s: &str| {
+        let mut b = common::minimal_macho();
+        b.extend_from_slice(b"\0");
+        b.extend_from_slice(s.as_bytes());
+        b.extend_from_slice(b"\0");
+        b
+    };
+    let scan = |strings: &str| {
+        let ipa = common::IpaBuilder::new("TestApp")
+            .main_binary(with_strings(strings))
+            .build();
+        scan_ipa(ipa.path(), &default_opts()).expect("scan")
+    };
+    let boring = "NO_SUPPORTED_VERSIONS_ENABLED\0ECDHE-RSA-AES128-GCM-SHA256";
+    let old = scan(boring);
+    let new = scan(&format!("{boring}\0X25519MLKEM768"));
+
+    assert_eq!(old.crypto_inventory.tls_stacks.len(), 1);
+    assert_eq!(old.crypto_inventory.tls_stacks[0].library, "BoringSSL");
+    assert_eq!(old.crypto_inventory.tls_stacks[0].binaries, ["TestApp"]);
+    let finding = old.findings.iter().find(|f| f.id == "QS-PQC-004");
+    assert_eq!(finding.expect("QS-PQC-004 fires").severity, Severity::Info);
+    assert!(new.findings.iter().all(|f| f.id != "QS-PQC-004"));
+    assert_eq!(old.security_score, new.security_score);
+
+    let html = pavise::report::html::to_string(&old).expect("render");
+    assert!(html.contains("Cryptography Inventory") && html.contains("Not supported"));
+    let html = pavise::report::html::to_string(&new).expect("render");
+    assert!(html.contains("Supported</td>"));
+}

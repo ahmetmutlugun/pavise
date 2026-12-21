@@ -5,12 +5,17 @@
 
 use libfuzzer_sys::fuzz_target;
 use pavise::binary::symbols::Origin;
-use pavise::binary::{callsites, macho};
+use pavise::binary::{callsites, crypto_inventory, macho};
 use pavise::manifest::entitlements;
 use pavise::patterns::ciphers;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = macho::analyze(data, "fuzz");
+    if let Ok(result) = macho::analyze(data, "fuzz") {
+        let mut crypto = crypto_inventory::Collector::default();
+        crypto.add_imports("fuzz", &result.imports);
+        crypto.add_tls("fuzz", crypto_inventory::tls_libraries(data, &[]));
+        let _ = crypto_inventory::findings(&crypto.build());
+    }
     let _ = macho::ustrings(data);
     let _ = macho::objc_class_names(data);
     let _ = callsites::callers(data, &["_strcpy", "_rand", "_NSLog"]);

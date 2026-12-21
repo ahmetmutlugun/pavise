@@ -143,6 +143,7 @@ mod tests {
             provisioning: None,
             owasp_summary: HashMap::new(),
             baseline_diff: None,
+            crypto_inventory: Default::default(),
         }
     }
 

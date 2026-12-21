@@ -689,6 +689,56 @@ details[open] summary::before{content:"▼ "}
 </div>
 {% endif %}
 
+<!-- Cryptography inventory -->
+{% if report.crypto_inventory.public_key or report.crypto_inventory.tls_stacks %}
+<div class="section">
+  <div class="section-title">Cryptography Inventory <span class="count">{{ report.crypto_inventory.public_key | length + report.crypto_inventory.tls_stacks | length }}</span></div>
+  <div class="section-body">
+    <p style="font-size:13px;color:var(--text-dim);margin:0;padding:12px 16px">Public-key algorithms the code references and TLS libraries it bundles, by readiness for quantum computers. This is informational and doesn't affect the score. Apple's system TLS isn't listed.</p>
+    {% if report.crypto_inventory.public_key %}
+    <table class="info-table" style="background:var(--bg)">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border)">
+          <th scope="col" style="width:200px">Algorithm</th>
+          <th scope="col" style="width:120px">Purpose</th>
+          <th scope="col" style="width:150px">Quantum status</th>
+          <th scope="col">Found in</th>
+        </tr>
+      </thead>
+      {% for a in report.crypto_inventory.public_key %}
+      <tr>
+        <td style="font-weight:500;color:var(--text-heading)">{{ a.algorithm }}</td>
+        <td>{{ a.purpose | replace(from="-", to=" ") }}</td>
+        <td>{% if a.status == "post-quantum" %}Post-quantum{% else %}Vulnerable{% endif %}</td>
+        <td style="font-family:var(--mono);font-size:12px">{{ a.binaries | join(sep=", ") }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    {% if report.crypto_inventory.tls_stacks %}
+    <table class="info-table" style="background:var(--bg);margin-top:12px">
+      <thead>
+        <tr style="border-bottom:1px solid var(--border)">
+          <th scope="col" style="width:200px">Bundled TLS library</th>
+          <th scope="col" style="width:120px">Version</th>
+          <th scope="col" style="width:150px">X25519MLKEM768</th>
+          <th scope="col">Found in</th>
+        </tr>
+      </thead>
+      {% for t in report.crypto_inventory.tls_stacks %}
+      <tr>
+        <td style="font-weight:500;color:var(--text-heading)">{{ t.library }}</td>
+        <td style="font-family:var(--mono);font-size:12px">{% if t.version %}{{ t.version }}{% else %}—{% endif %}</td>
+        <td>{{ t.hybrid_key_exchange | replace(from="-", to=" ") | capitalize }}</td>
+        <td style="font-family:var(--mono);font-size:12px">{{ t.binaries | join(sep=", ") }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 <!-- CVE Findings -->
 {% if cve_findings %}
 <div class="section">
