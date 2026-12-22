@@ -1,11 +1,11 @@
 name: Action smoke test
 
-# Runs the published GitHub Action against a real open-source IPA on each
+# Runs the published GitHub Action against a small generated IPA on each
 # runner type, so a broken download, flag or threshold fails here first.
 on:
   push:
     branches: [main]
-    paths: [".github/actions/**", ".github/workflows/action-smoke.yml", "install.sh"]
+    paths: [".github/actions/**", ".github/workflows/action-smoke.yml", "install.sh", "scripts/smoke-ipa.py"]
   release:
     types: [published]
   workflow_dispatch:
@@ -20,15 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Sora 1.2.0 (open source, ~3 MB) has high-severity findings.
-      - name: Fetch test IPA
-        run: curl -fsSL -o Sora.ipa https://github.com/cranci1/Sora/releases/download/1.2.0/Sora.ipa
+      # Has high-severity findings (ATS disabled, unsigned binary).
+      - name: Build test IPA
+        run: python3 scripts/smoke-ipa.py Smoke.ipa
 
       - name: Scan without a threshold
         id: report
         uses: ./.github/actions/pavise
         with:
-          ipa-path: Sora.ipa
+          ipa-path: Smoke.ipa
           format: sarif
           fail-on: none
 
@@ -50,7 +50,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/pavise
         with:
-          ipa-path: Sora.ipa
+          ipa-path: Smoke.ipa
           fail-on: high
 
       - name: The gate must fail on high findings
