@@ -21,7 +21,9 @@ of a group is imported (`SecTrustEvaluateWithError` + `SecCertificateCopyKey` +
 `SecKeyCopyExternalRepresentation`). Check the corpus for false positives. Closes the
 Fortress gap and a false QS-NET-004 on hand-pinned apps.
 
-## Phase 3: Crypto inventory and post-quantum readiness (blog tie-in)
+## Phase 3: Crypto inventory and post-quantum readiness (blog tie-in): detection done 2026-12-21
+
+See [pqc-inventory.md](pqc-inventory.md). Left: a test app in `pavise-testapps`, and the blog post.
 
 Context: NSA advisory PP-26-4956 (2026-12-02) asks vendors to inventory
 quantum-vulnerable crypto now; CNSA 2.0 applies to new NSS acquisitions from

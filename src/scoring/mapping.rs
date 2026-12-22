@@ -63,7 +63,9 @@ pub fn owasp_for(rule_id: &str) -> Option<(&'static str, Option<&'static str>)> 
 
         // M10 Insufficient Cryptography
         "QS-API-004" | "QS-API-007" | "QS-API-016" | "QS-API-017" => m("M10", "MASVS-CRYPTO-1"),
-        id if id.starts_with("QS-CRYPTO-") => m("M10", "MASVS-CRYPTO-1"),
+        id if id.starts_with("QS-CRYPTO-") || id.starts_with("QS-PQC-") => {
+            m("M10", "MASVS-CRYPTO-1")
+        }
         "QS-CERT-004" => m("M10", "MASVS-CRYPTO-1"),
 
         _ => None,
@@ -117,6 +119,8 @@ mod tests {
             "QS-CERT-006",
             "QS-CERT-007",
             "QS-CRYPTO-001",
+            "QS-PQC-001",
+            "QS-PQC-004",
             "QS-ENT-001",
             "QS-ENT-011",
             "QS-ENT-012",
