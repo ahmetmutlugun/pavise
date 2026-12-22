@@ -13,6 +13,7 @@ Fast iOS IPA static security analyzer
 - **src/manifest/**: Info.plist, entitlements, privacy manifest, provisioning profile parsing
 - **src/binary/**: Mach-O parsing (goblin 0.8), symbols, `__ustring`/ObjC class names, arm64 call-site
   attribution of risky imports to app code vs dependencies (`callsites.rs`)
+- **src/capability/**: `pavise lock`: what each SDK can do, traced through a link map (`src/lock_cmd.rs` is the CLI)
 - **src/patterns/**: Regex scanning (secrets, trackers, URLs, emails)
 - **src/resources/**: Firebase config, cert classification, SCA
 - **src/scoring/**: severity × class scoring (`owasp.rs`); single rule-ID → OWASP 2024 / MASVS v2 table (`mapping.rs`)
@@ -35,7 +36,7 @@ Fast iOS IPA static security analyzer
 - [Engineering plan](docs/engineering-plan.md): CCCrypt args, SPKI pinning, crypto/PQC inventory, Android (2026-12-18)
 - [Crypto inventory and PQC](docs/pqc-inventory.md): QS-PQC-001…004 (Info), how algorithms and TLS libraries are detected, corpus numbers (2026-12-21)
 - [Deferred detection gaps](docs/detection-gaps.md): CCCrypt call-site analysis (CRYPTO-001…006), hash-based pinning (API-023) (2026-09-25)
-- [SDK capability lockfile](docs/sdk-capabilities.md): feasibility result, link-map attribution, pitfalls; prototype in `prototypes/sdk-capabilities/` (2026-12-21)
+- [SDK capability lockfile](docs/sdk-capabilities.md): `pavise lock`, link-map attribution, pitfalls, what's left; prototype in `prototypes/sdk-capabilities/` (2026-12-21)
 - [Releasing](docs/releasing.md): tag → binaries + checksums, Homebrew tap, crates.io `pavise-cli`, Action asset names (2026-10-23)
 - [Railway deploy](docs/deploy-railway.md): config, env sizing, CPU/memory measurements (2026-09-25)
 - [Kept reports](docs/kept-reports.md): opt-in on-disk reports with deletion codes, `PAVISE_KEEP_DIR`/`_DAYS`/`_MAX`, no hashes or IPs in logs (2026-12-14)

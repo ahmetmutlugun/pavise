@@ -1,0 +1,153 @@
+# What SDK code can do, by the Apple API it references. Used by `pavise lock`.
+# Bump `version` when an entry is added or changed: a lockfile written with
+# another version can't be compared (see docs/sdk-capabilities.md).
+#   classes: ObjC classes        functions: C imports
+#   selectors: ObjC methods      swift: prefixes of mangled Swift imports
+version: 1
+capabilities:
+  - id: contacts
+    title: read or edit contacts
+    classes: [CNContactStore, CNContactPickerViewController]
+    functions: [_ABAddressBookCreateWithOptions, _ABAddressBookCopyArrayOfAllPeople]
+  - id: calendar
+    title: access calendars and reminders
+    classes: [EKEventStore]
+  - id: photos
+    title: access the photo library
+    classes: [PHPhotoLibrary, PHAsset, PHImageManager]
+    functions: [_UIImageWriteToSavedPhotosAlbum]
+  - id: camera-microphone
+    title: use the camera or microphone
+    classes: [AVCaptureDevice, AVCaptureSession]
+  - id: audio-recording
+    title: record audio
+    classes: [AVAudioRecorder]
+    selectors: ["requestRecordPermission:"]
+  - id: location
+    title: read the device location
+    classes: [CLLocationManager]
+    swift: ["_$s12CoreLocation16CLLocationUpdateV"]
+  - id: geocoding
+    title: turn coordinates into addresses
+    classes: [CLGeocoder]
+  - id: bluetooth
+    title: use Bluetooth
+    classes: [CBCentralManager, CBPeripheralManager]
+  - id: motion
+    title: read motion sensors
+    classes: [CMMotionManager, CMPedometer, CMMotionActivityManager, CMAltimeter]
+  - id: health
+    title: access health data
+    classes: [HKHealthStore]
+  - id: home
+    title: control HomeKit accessories
+    classes: [HMHomeManager]
+  - id: media-library
+    title: read the music library
+    classes: [MPMediaLibrary, MPMediaQuery]
+  - id: local-network
+    title: discover devices on the local network
+    classes: [NSNetServiceBrowser]
+    functions: [_nw_browser_create]
+    swift: ["_$s7Network9NWBrowserC"]
+  - id: wifi-info
+    title: read the Wi-Fi network name
+    classes: [NEHotspotNetwork]
+    functions: [_CNCopyCurrentNetworkInfo]
+  - id: network-interfaces
+    title: list network interfaces and IP addresses
+    functions: [_getifaddrs]
+  - id: carrier-info
+    title: read mobile carrier details
+    classes: [CTTelephonyNetworkInfo]
+  - id: call-state
+    title: observe phone calls
+    classes: [CXCallObserver, CTCallCenter]
+  - id: advertising-id
+    title: read the advertising identifier
+    classes: [ASIdentifierManager]
+  - id: tracking-prompt
+    title: ask for permission to track
+    classes: [ATTrackingManager]
+  - id: clipboard
+    title: read or write the clipboard
+    classes: [UIPasteboard]
+  - id: screen-recording
+    title: record the screen
+    classes: [RPScreenRecorder]
+  - id: view-snapshots
+    title: take pictures of the app's screens
+    selectors:
+      - "drawViewHierarchyInRect:afterScreenUpdates:"
+      - "snapshotViewAfterScreenUpdates:"
+  - id: image-analysis
+    title: analyse images (text, faces, objects)
+    classes: [VNImageRequestHandler, VNSequenceRequestHandler]
+  - id: on-device-ml
+    title: run machine-learning models
+    classes: [MLModel]
+    swift: ["_$s16FoundationModels"]
+  - id: speech-recognition
+    title: transcribe speech
+    classes: [SFSpeechRecognizer]
+  - id: keychain
+    title: use the keychain
+    functions: [_SecItemCopyMatching, _SecItemAdd]
+  - id: biometrics
+    title: use Face ID or Touch ID
+    classes: [LAContext]
+  - id: nfc
+    title: read NFC tags
+    classes: [NFCNDEFReaderSession, NFCTagReaderSession]
+  - id: installed-apps
+    title: check which apps are installed
+    classes: [LSApplicationWorkspace]
+    selectors: ["canOpenURL:"]
+  - id: system-info
+    title: read system and process details
+    functions: [_sysctl, _sysctlbyname]
+  - id: disk-space
+    title: read free disk space
+    functions: [_statfs, _statvfs]
+  - id: device-attestation
+    title: use DeviceCheck or App Attest
+    classes: [DCDevice, DCAppAttestService]
+  - id: dynamic-loading
+    title: load libraries or find functions by name
+    functions: [_dlopen, _dlsym]
+  - id: class-lookup
+    title: find classes by name
+    functions: [_NSClassFromString, _objc_getClass, _objc_lookUpClass]
+  - id: method-swizzling
+    title: replace methods of other classes
+    functions: [_method_exchangeImplementations, _method_setImplementation, _class_replaceMethod]
+  - id: javascript
+    title: run JavaScript
+    classes: [JSContext]
+    functions: [_JSEvaluateScript]
+  - id: web-view
+    title: show web content
+    classes: [WKWebView]
+  - id: http-interception
+    title: intercept the app's web requests
+    classes: [NSURLProtocol]
+  - id: raw-sockets
+    title: open raw network connections
+    functions: [_socket, _nw_connection_create]
+    swift: ["_$s7Network12NWConnectionC"]
+  - id: custom-tls-trust
+    title: change which TLS certificates are trusted
+    functions: [_SecTrustSetAnchorCertificates, _SecTrustSetExceptions]
+  - id: notifications
+    title: manage notifications
+    classes: [UNUserNotificationCenter]
+  - id: background-tasks
+    title: schedule background work
+    classes: [BGTaskScheduler]
+  - id: purchases
+    title: use in-app purchases
+    classes: [SKPaymentQueue, SKProductsRequest]
+    swift: ["_$s8StoreKit11TransactionV", "_$s8StoreKit7ProductV"]
+  - id: messages
+    title: compose messages or email
+    classes: [MFMessageComposeViewController, MFMailComposeViewController]
