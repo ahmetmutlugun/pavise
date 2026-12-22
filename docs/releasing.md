@@ -37,3 +37,8 @@ Pushing a `v*` tag runs `.github/workflows/release.yml`:
   unchanged code (1.99, Oct 2026). A local toolchain that is behind won't show them.
 - Minimum supported Rust is 1.88, set by zip 9 and `time`. Keep `rust-version` in sync when a
   dependency raises it.
+- `macos-latest` jobs can be cancelled after 15 minutes with "not acquired by Runner" when GitHub
+  is short of capacity (0.3.0). Use `gh run rerun <id> --failed`; nothing is published before
+  every build succeeds.
+- `HOMEBREW_TAP_TOKEN` expires. If `update-homebrew` fails on authentication, renew the secret and
+  push the formula from `scripts/brew-formula.sh` by hand.
