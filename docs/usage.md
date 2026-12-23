@@ -44,13 +44,13 @@ Runs on Linux and macOS (`x86_64` and `arm64`). Writes a grade/severity table to
 
 ```yaml
 - id: pavise
-  uses: ahmetmutlugun/pavise/.github/actions/pavise@v0.3.0
+  uses: ahmetmutlugun/pavise/.github/actions/pavise@v0.3.1
   with:
     ipa-path: build/App.ipa
     format: sarif          # sarif | json | html | pdf
     min-severity: info     # high | warning | info | secure
     fail-on: high          # high | warning | info | none
-    version: latest        # release tag (e.g. v0.3.0) or latest
+    version: latest        # release tag (e.g. v0.3.1) or latest
 ```
 
 **Outputs:** `score` (0–100), `grade` (A–F), `findings-count`, `report-path`.
