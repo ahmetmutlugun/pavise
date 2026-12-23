@@ -56,6 +56,24 @@ jobs:
       - name: The gate must fail on high findings
         run: '[ "${{ steps.gate.outcome }}" = "failure" ]'
 
+      # Only on a release: until then the newest published binary may lack `pavise lock`.
+      - name: Write a lockfile
+        if: github.event_name == 'release'
+        run: pavise lock Smoke.ipa
+
+      - name: Check the lockfile
+        id: lock
+        if: github.event_name == 'release'
+        uses: ./.github/actions/pavise
+        with:
+          ipa-path: Smoke.ipa
+          fail-on: none
+          lockfile: pavise.lock
+
+      - name: The same build has no new capabilities
+        if: github.event_name == 'release'
+        run: '[ "${{ steps.lock.outputs.new-capabilities }}" = "false" ]'
+
       - name: install.sh
         run: |
           PAVISE_INSTALL_DIR="$RUNNER_TEMP/bin" sh -c 'mkdir -p "$PAVISE_INSTALL_DIR" && sh install.sh'

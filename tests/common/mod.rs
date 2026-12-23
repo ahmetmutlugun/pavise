@@ -94,6 +94,37 @@ pub fn minimal_macho() -> Vec<u8> {
     b
 }
 
+/// arm64 Mach-O whose symbol table imports `symbols`.
+pub fn macho_importing(symbols: &[&str]) -> Vec<u8> {
+    let mut strings = vec![0u8];
+    let mut nlists = Vec::new();
+    for s in symbols {
+        nlists.extend((strings.len() as u32).to_le_bytes());
+        nlists.extend([0x01, 0, 0, 0]); // N_UNDF | N_EXT
+        nlists.extend(0u64.to_le_bytes());
+        strings.extend(s.as_bytes());
+        strings.push(0);
+    }
+    let mut b = minimal_macho();
+    b[16..20].copy_from_slice(&1u32.to_le_bytes()); // ncmds
+    b[20..24].copy_from_slice(&24u32.to_le_bytes()); // sizeofcmds
+    let symoff = 32 + 24u32;
+    let stroff = symoff + nlists.len() as u32;
+    for w in [
+        0x2, // LC_SYMTAB
+        24,
+        symoff,
+        symbols.len() as u32,
+        stroff,
+        strings.len() as u32,
+    ] {
+        b.extend(w.to_le_bytes());
+    }
+    b.extend(nlists);
+    b.extend(strings);
+    b
+}
+
 /// Minimal XML Info.plist sufficient to pass `info_plist::analyze`.
 pub fn minimal_info_plist(app_name: &str) -> String {
     format!(
