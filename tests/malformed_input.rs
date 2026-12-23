@@ -551,3 +551,21 @@ fn test_total_extraction_cap() {
     assert!(format!("{err:#}").contains("limit"), "{err:#}");
     assert!(pavise::unpacker::ipa::unpack_with_limit(ipa.path(), 1 << 20).is_ok());
 }
+
+/// `symbol-count` claims four billion symbols; `bind-opcodes` binds a pointer in
+/// a segment that doesn't exist, which panics inside goblin.
+#[test]
+fn crafted_binaries_do_not_hang_or_crash_the_scan() {
+    let seeds = concat!(env!("CARGO_MANIFEST_DIR"), "/fuzz/seeds/macho_analyze");
+    for seed in ["symbol-count", "bind-opcodes"] {
+        let data = std::fs::read(format!("{seeds}/{seed}")).unwrap();
+        let ipa = common::IpaBuilder::new("App")
+            .main_binary(data.clone())
+            .add_bundle_file("Frameworks/Kit.framework/Kit", data)
+            .build();
+        let start = std::time::Instant::now();
+        let report = scan_ipa(ipa.path(), &default_opts()).unwrap();
+        assert!(start.elapsed().as_secs() < 5, "{seed}");
+        assert_eq!(report.main_binary.unwrap().arch, "ARM64", "{seed}");
+    }
+}

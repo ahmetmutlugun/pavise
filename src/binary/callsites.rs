@@ -11,9 +11,11 @@
 use std::collections::{BTreeMap, HashMap};
 
 use goblin::mach::load_command::CommandVariant;
-use goblin::mach::{Mach, MachO};
+use goblin::mach::MachO;
 
-const CPU_TYPE_ARM64: u32 = 0x0100_000c;
+use super::reader;
+
+use super::reader::CPU_TYPE_ARM64;
 const S_SYMBOL_STUBS: u32 = 0x8;
 const SECTION_TYPE: u32 = 0xff;
 const N_STAB: u8 = 0xe0;
@@ -38,19 +40,8 @@ pub fn callers(data: &[u8], symbols: &[&str]) -> Option<Callers> {
 
 /// Run `f` on the arm64 slice of a thin or fat Mach-O.
 fn with_arm64<T>(data: &[u8], f: impl FnOnce(&MachO, &[u8]) -> Option<T>) -> Option<T> {
-    match Mach::parse(data).ok()? {
-        Mach::Binary(m) => f(&m, data),
-        Mach::Fat(fat) => {
-            let arch = fat
-                .arches()
-                .ok()?
-                .into_iter()
-                .find(|a| a.cputype == CPU_TYPE_ARM64)?;
-            let start = arch.offset as usize;
-            let slice = data.get(start..start.checked_add(arch.size as usize)?)?;
-            f(&MachO::parse(slice, 0).ok()?, slice)
-        }
-    }
+    let (macho, slice) = reader::arm64(data)?;
+    f(&macho, slice)
 }
 
 /// `__TEXT,__text`: its address and bytes.
@@ -78,13 +69,13 @@ fn callers_in(macho: &MachO, data: &[u8], wanted: &[&str]) -> Option<Callers> {
     if macho.header.cputype != CPU_TYPE_ARM64 || wanted.is_empty() {
         return None;
     }
-    let functions = debug_map_functions(macho);
+    let functions = debug_map_functions(macho, data);
     if functions.is_empty() {
         return None;
     }
     let stubs = stub_targets(macho, data, wanted);
     let mut out = Callers {
-        app_module: main_module(macho, &functions),
+        app_module: main_module(macho, data, &functions),
         ..Default::default()
     };
     let Some((text_addr, bytes)) = text_section(macho) else {
@@ -94,7 +85,7 @@ fn callers_in(macho: &MachO, data: &[u8], wanted: &[&str]) -> Option<Callers> {
         return Some(out);
     }
     for (i, word) in bytes.as_chunks::<4>().0.iter().enumerate() {
-        let pc = text_addr + 4 * i as u64;
+        let pc = text_addr.wrapping_add(4 * i as u64);
         let Some(name) = branch_target(u32::from_le_bytes(*word), pc).and_then(|t| stubs.get(&t))
         else {
             continue;
@@ -151,14 +142,14 @@ fn const_args_in(macho: &MachO, data: &[u8], wanted: &[&str], regs: &[u8]) -> Op
         return None;
     }
     let (text_addr, bytes) = text_section(macho)?;
-    let functions = debug_map_functions(macho);
+    let functions = debug_map_functions(macho, data);
     let mut out = ConstCalls {
-        app_module: main_module(macho, &functions),
+        app_module: main_module(macho, data, &functions),
         calls: Vec::new(),
     };
     let words = bytes.as_chunks::<4>().0;
     for (i, word) in words.iter().enumerate() {
-        let pc = text_addr + 4 * i as u64;
+        let pc = text_addr.wrapping_add(4 * i as u64);
         let Some(name) = branch_target(u32::from_le_bytes(*word), pc).and_then(|t| stubs.get(&t))
         else {
             continue;
@@ -323,26 +314,27 @@ struct Function {
 
 /// Function ranges from the debug map: each N_OSO names an object file, and
 /// the N_FUN pairs that follow give (start address, size) of its functions.
-fn debug_map_functions(macho: &MachO) -> Vec<Function> {
-    let Some(symbols) = macho.symbols.as_ref() else {
+fn debug_map_functions(macho: &MachO, data: &[u8]) -> Vec<Function> {
+    let Some(symbols) = reader::symbols(macho, data) else {
         return Vec::new();
     };
     let mut out = Vec::new();
     let mut module: Option<String> = None;
     let mut start: Option<u64> = None;
-    for (name, nlist) in symbols.iter().flatten() {
-        if nlist.n_type & N_STAB == 0 {
+    for sym in symbols.iter() {
+        let name = sym.name;
+        if sym.n_type & N_STAB == 0 {
             continue;
         }
-        match nlist.n_type {
+        match sym.n_type {
             N_OSO => module = module_of_object(name),
             N_SO if name.is_empty() => module = None,
-            N_FUN if !name.is_empty() => start = Some(nlist.n_value),
+            N_FUN if !name.is_empty() => start = Some(sym.value),
             N_FUN => {
                 if let (Some(s), Some(m)) = (start.take(), &module) {
                     out.push(Function {
                         start: s,
-                        end: s.saturating_add(nlist.n_value),
+                        end: s.saturating_add(sym.value),
                         module: m.clone(),
                     });
                 }
@@ -363,14 +355,12 @@ fn function_at(functions: &[Function], addr: u64) -> Option<&str> {
 }
 
 /// The module defining `_main`, i.e. the app target.
-fn main_module(macho: &MachO, functions: &[Function]) -> Option<String> {
-    let symbols = macho.symbols.as_ref()?;
+fn main_module(macho: &MachO, data: &[u8], functions: &[Function]) -> Option<String> {
+    let symbols = reader::symbols(macho, data)?;
     let addr = symbols
         .iter()
-        .flatten()
-        .find(|(name, n)| *name == "_main" && n.n_type & N_STAB == 0 && n.n_value != 0)?
-        .1
-        .n_value;
+        .find(|s| s.name == "_main" && s.n_type & N_STAB == 0 && s.value != 0)?
+        .value;
     function_at(functions, addr).map(str::to_string)
 }
 
@@ -379,7 +369,7 @@ fn main_module(macho: &MachO, functions: &[Function]) -> Option<String> {
 /// `reserved2` bytes long.
 fn stub_targets(macho: &MachO, data: &[u8], wanted: &[&str]) -> HashMap<u64, String> {
     let mut out = HashMap::new();
-    let Some(symbols) = macho.symbols.as_ref() else {
+    let Some(symbols) = reader::symbols(macho, data) else {
         return out;
     };
     let Some((indirect_off, indirect_count)) =
@@ -398,21 +388,28 @@ fn stub_targets(macho: &MachO, data: &[u8], wanted: &[&str]) -> HashMap<u64, Str
         let b = data.get(at..at + 4)?;
         Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     };
+    let names: HashMap<u32, &str> = symbols
+        .indexed()
+        .filter(|(_, s)| wanted.contains(&s.name))
+        .map(|(i, s)| (i as u32, s.name))
+        .collect();
+    // Section size, stub size and table size come from the (untrusted) header.
+    // Every stub has its own indirect-table entry, so the table bounds them all.
+    let mut left =
+        (indirect_count as usize).min(data.len().saturating_sub(indirect_off) / 4) as u64;
     for stub in stub_sections(macho, data) {
-        // Section size and stub size come from the (untrusted) header; only
-        // stubs with an indirect-table entry can name a symbol.
         let entries = indirect_count.saturating_sub(stub.first_indirect) as u64;
-        for i in 0..(stub.size / stub.stub_size).min(entries) {
+        let stubs = (stub.size / stub.stub_size).min(entries).min(left);
+        left -= stubs;
+        for i in 0..stubs {
             // INDIRECT_SYMBOL_LOCAL / _ABS have the high bits set.
             let Some(sym) = indirect(stub.first_indirect + i as u32).filter(|s| s >> 30 == 0)
             else {
                 continue;
             };
-            if let Ok((name, _)) = symbols.get(sym as usize) {
-                if wanted.contains(&name) {
-                    let addr = stub.addr.wrapping_add(i.wrapping_mul(stub.stub_size));
-                    out.insert(addr, name.to_string());
-                }
+            if let Some(name) = names.get(&sym) {
+                let addr = stub.addr.wrapping_add(i.wrapping_mul(stub.stub_size));
+                out.insert(addr, name.to_string());
             }
         }
     }
@@ -729,7 +726,7 @@ mod tests {
         data[stubs_hdr + 40..stubs_hdr + 48].copy_from_slice(&u64::MAX.to_le_bytes());
         data[stubs_hdr + 72..stubs_hdr + 76].copy_from_slice(&1u32.to_le_bytes());
         data[stubs_hdr + 68..stubs_hdr + 72].copy_from_slice(&u32::MAX.to_le_bytes());
-        let macho = MachO::parse(&data, 0).unwrap();
+        let macho = reader::parse(&data).unwrap();
         assert!(stub_targets(&macho, &data, &["_strcpy"]).is_empty());
     }
 
