@@ -150,6 +150,10 @@ impl LinkMap {
             }
             true
         });
+        // Real functions don't overlap. Overlapping ones would be walked many times.
+        for i in 1..self.ranges.len() {
+            self.ranges[i - 1].end = self.ranges[i - 1].end.min(self.ranges[i].start);
+        }
     }
 
     /// The range containing `addr`.

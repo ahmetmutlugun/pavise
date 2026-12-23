@@ -5,6 +5,7 @@
 //!   1. Extracts the entitlements XML from the LC_CODE_SIGNATURE superblob
 //!   2. Parses the plist and analyzes each key for security findings
 
+use crate::binary::reader;
 use crate::types::{Finding, Severity};
 use tracing::debug;
 
@@ -18,28 +19,14 @@ const CS_MAGIC_ENTITLEMENTS: u32 = 0xFADE_7171;
 /// Returns the raw XML plist bytes if entitlements are present, or `None`
 /// if the binary has no code signature / no entitlements blob.
 pub fn extract_from_binary(data: &[u8]) -> Option<Vec<u8>> {
-    use goblin::mach::Mach;
-
-    match Mach::parse(data).ok()? {
-        Mach::Binary(macho) => {
-            let dataoff = codesig_offset(&macho)?;
-            parse_entitlements_blob(data, dataoff)
-        }
-        Mach::Fat(fat) => {
-            // Prefer ARM64; fall back to the first available arch.
-            const ARM64_CPUTYPE: u32 = 0x0100_000c;
-            let arches = fat.arches().ok()?;
-            let arch = arches
-                .iter()
-                .find(|a| a.cputype == ARM64_CPUTYPE)
-                .or_else(|| arches.first())?;
-
-            let slice = data.get(arch.offset as usize..(arch.offset + arch.size) as usize)?;
-            let inner = goblin::mach::MachO::parse(slice, 0).ok()?;
-            let dataoff = codesig_offset(&inner)?;
-            parse_entitlements_blob(slice, dataoff)
-        }
-    }
+    // Prefer ARM64; fall back to the first available arch.
+    let arches = reader::arches(data).ok()?;
+    let (_, slice) = arches
+        .iter()
+        .find(|(cpu, _)| *cpu == reader::CPU_TYPE_ARM64)
+        .or_else(|| arches.first())?;
+    let macho = reader::parse(slice).ok()?;
+    parse_entitlements_blob(slice, codesig_offset(&macho)?)
 }
 
 /// Analyze entitlements plist bytes and return security findings.

@@ -123,7 +123,8 @@ opt-level = 3
 lto = "thin"         # fat LTO requires too much RAM for small VMs; thin is nearly as good
 codegen-units = 4    # 1 maximizes optimization but peaks memory; 4 is a good trade-off
 strip = true
-panic = "abort"      # removes all unwinding machinery — saves ~5-10% binary size, small runtime win
+# Panics must unwind: the web server turns one into a failed scan. With "abort", a single
+# crafted upload that hits a bug in a parser would take the whole server down.
 
 # Optimise all dependencies at level 3 even in debug builds.
 # This makes rayon, regex, goblin, zip, etc. run at near-release speed during `cargo run`.

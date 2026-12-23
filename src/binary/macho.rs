@@ -1,8 +1,9 @@
-use anyhow::{Context, Result};
-use goblin::mach::{Mach, MachO};
+use anyhow::{anyhow, Context, Result};
+use goblin::mach::MachO;
 use std::collections::HashSet;
 use tracing::debug;
 
+use super::reader;
 use crate::types::{BinaryInfo, BinaryProtection, Finding, Severity};
 
 pub struct MachoAnalysisResult {
@@ -62,40 +63,18 @@ fn section_data<'a>(macho: &MachO<'a>, segment: &str, section: &str) -> Option<&
 }
 
 pub fn analyze(data: &[u8], path: &str) -> Result<MachoAnalysisResult> {
-    let mach = Mach::parse(data).with_context(|| format!("Failed to parse Mach-O: {}", path))?;
-
-    match mach {
-        Mach::Binary(macho) => analyze_single(&macho, data, path),
-        Mach::Fat(fat) => {
-            // For fat/universal binaries, prefer ARM64, fallback to first arch
-            let arch_count = fat.narches;
-            debug!("Fat binary with {} architectures", arch_count);
-
-            let mut preferred: Option<MachoAnalysisResult> = None;
-            for i in 0..arch_count {
-                if let Ok(arch) = fat.get(i) {
-                    // SingleArch is either a MachO or Archive
-                    let macho_opt = match arch {
-                        goblin::mach::SingleArch::MachO(m) => Some(m),
-                        _ => None,
-                    };
-                    if let Some(m) = macho_opt {
-                        if let Ok(result) = analyze_single(&m, data, path) {
-                            let is_arm64 = result.binary_info.arch.contains("ARM64")
-                                || result.binary_info.arch.contains("arm64");
-                            if is_arm64 || preferred.is_none() {
-                                preferred = Some(result);
-                            }
-                            if is_arm64 {
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            preferred.context("No valid architectures found in fat binary")
+    // Of a fat/universal binary, analyze ARM64, else the first that parses.
+    let mut arches = reader::arches(data).with_context(|| format!("Cannot read {path}"))?;
+    arches.sort_by_key(|(cpu, _)| *cpu != reader::CPU_TYPE_ARM64);
+    debug!("{path}: {} architectures", arches.len());
+    let mut result = Err(anyhow!("No valid architectures found"));
+    for (_, slice) in arches {
+        result = reader::parse(slice).and_then(|macho| analyze_single(&macho, slice, path));
+        if result.is_ok() {
+            break;
         }
     }
+    result.with_context(|| format!("Failed to parse Mach-O: {path}"))
 }
 
 // Mach-O file type constants
@@ -195,7 +174,7 @@ fn analyze_single(macho: &MachO, raw_data: &[u8], path: &str) -> Result<MachoAna
     }
 
     // --- Stack Canary ---
-    let imports = collect_imports(macho);
+    let imports = collect_imports(macho, raw_data);
     let has_canary = imports
         .iter()
         .any(|s| s.contains("___stack_chk_fail") || s.contains("___stack_chk_guard"));
@@ -584,7 +563,7 @@ fn analyze_single(macho: &MachO, raw_data: &[u8], path: &str) -> Result<MachoAna
     }
 
     // --- Debug Symbols ---
-    let has_debug_symbols = check_debug_symbols(macho);
+    let has_debug_symbols = check_debug_symbols(macho, raw_data);
     protections.push(BinaryProtection {
         name: "Symbols Stripped".to_string(),
         enabled: !has_debug_symbols,
@@ -624,7 +603,7 @@ fn analyze_single(macho: &MachO, raw_data: &[u8], path: &str) -> Result<MachoAna
     // an unstripped vendor framework leaks the vendor's machine, not the app's.
     let mut dwarf_paths = extract_dwarf_source_paths(macho);
     if is_executable {
-        dwarf_paths.extend(extract_stab_source_paths(macho));
+        dwarf_paths.extend(extract_stab_source_paths(macho, raw_data));
     }
     if !dwarf_paths.is_empty() {
         findings.push(Finding {
@@ -679,37 +658,29 @@ fn arch_from_header(cputype: u32, cpusubtype: u32) -> (String, u8) {
     }
 }
 
-pub(crate) fn collect_imports(macho: &MachO) -> Vec<String> {
+pub(crate) fn collect_imports(macho: &MachO, slice: &[u8]) -> Vec<String> {
     let mut imports: Vec<String> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<&str> = HashSet::new();
 
     // Source 1: dyld bind info (works for binaries with DYLD_INFO/DYLD_INFO_ONLY load command)
-    if let Ok(import_list) = macho.imports() {
-        for imp in import_list {
-            let name = imp.name.to_string();
-            if seen.insert(name.clone()) {
-                imports.push(name);
-            }
+    reader::binds(macho, slice, |name, _| {
+        if seen.insert(name) {
+            imports.push(name.to_string());
         }
-    }
+    });
 
     // Source 2: LC_SYMTAB undefined external symbols.
     //
     // Newer ARM64 binaries use "chained fixups" (LC_DYLD_CHAINED_FIXUPS) instead of
-    // DYLD_INFO, which goblin's `imports()` does not fully parse. Scanning the symbol
+    // DYLD_INFO, which `reader::binds` does not read. Scanning the symbol
     // table (LC_SYMTAB) for undefined external symbols (N_EXT | N_UNDF) catches these.
     //
     // N_TYPE mask = 0x0e; N_UNDF = 0x00 (undefined); N_EXT = 0x01 (external/imported)
-    if let Some(syms) = &macho.symbols {
-        for (name, nlist) in syms.iter().flatten() {
-            let is_undefined = (nlist.n_type & 0x0e) == 0x00;
-            let is_external = (nlist.n_type & 0x01) != 0;
-            if is_undefined && is_external && !name.is_empty() {
-                let owned = name.to_string();
-                if seen.insert(owned.clone()) {
-                    imports.push(owned);
-                }
-            }
+    for sym in reader::symbols(macho, slice).iter().flat_map(|s| s.iter()) {
+        let is_undefined = (sym.n_type & 0x0e) == 0x00;
+        let is_external = (sym.n_type & 0x01) != 0;
+        if is_undefined && is_external && !sym.name.is_empty() && seen.insert(sym.name) {
+            imports.push(sym.name.to_string());
         }
     }
 
@@ -832,8 +803,8 @@ fn extract_dwarf_source_paths(macho: &MachO) -> Vec<String> {
 
 /// Build-machine paths in the debug map: source directories (N_SO) and
 /// object files (N_OSO).
-fn extract_stab_source_paths(macho: &MachO) -> Vec<String> {
-    let mut paths: Vec<String> = debug_stabs(macho)
+fn extract_stab_source_paths(macho: &MachO, slice: &[u8]) -> Vec<String> {
+    let mut paths: Vec<String> = debug_stabs(macho, slice)
         .filter(|&(name, n_type)| {
             (n_type == N_SO || n_type == N_OSO)
                 && BUILD_PATH_PREFIXES.iter().any(|p| name.starts_with(p))
@@ -916,29 +887,12 @@ fn text_section_size(macho: &MachO) -> u64 {
 /// Contents of the `__TEXT,<name>` section of the preferred slice (ARM64 in
 /// a fat binary, else the first). Returns an empty vec for non-Mach-O data.
 fn text_section(data: &[u8], name: &str) -> Vec<u8> {
-    const ARM64_CPUTYPE: u32 = 0x0100_000c;
-    let slice = match Mach::parse(data) {
-        Ok(Mach::Binary(_)) => data,
-        Ok(Mach::Fat(fat)) => {
-            let Ok(arches) = fat.arches() else {
-                return Vec::new();
-            };
-            let Some(arch) = arches
-                .iter()
-                .find(|a| a.cputype == ARM64_CPUTYPE)
-                .or_else(|| arches.first())
-            else {
-                return Vec::new();
-            };
-            let start = arch.offset as usize;
-            match data.get(start..start.saturating_add(arch.size as usize)) {
-                Some(s) => s,
-                None => return Vec::new(),
-            }
-        }
-        Err(_) => return Vec::new(),
-    };
-    let Ok(macho) = MachO::parse(slice, 0) else {
+    let arches = reader::arches(data).unwrap_or_default();
+    let slice = arches
+        .iter()
+        .find(|(cpu, _)| *cpu == reader::CPU_TYPE_ARM64)
+        .or_else(|| arches.first());
+    let Some(Ok(macho)) = slice.map(|(_, slice)| reader::parse(slice)) else {
         return Vec::new();
     };
     for seg in &macho.segments {
@@ -989,7 +943,7 @@ pub fn objc_class_names(data: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn check_debug_symbols(macho: &MachO) -> bool {
+fn check_debug_symbols(macho: &MachO, slice: &[u8]) -> bool {
     // Debug info is indicated by a __DWARF segment (embedded dSYM) or __debug_*
     // sections. We deliberately do NOT infer "not stripped" from symbol-table
     // size: even a fully stripped Mach-O retains a dynamic symbol table
@@ -1011,7 +965,7 @@ fn check_debug_symbols(macho: &MachO) -> bool {
 
     // ld64 never embeds DWARF; an unstripped Xcode build instead keeps the
     // debug map (N_SO/N_OSO/N_FUN… stabs pointing dsymutil at the .o files).
-    debug_stabs(macho).next().is_some()
+    debug_stabs(macho, slice).next().is_some()
 }
 
 const N_STAB: u8 = 0xe0;
@@ -1022,13 +976,12 @@ const N_OSO: u8 = 0x66;
 
 /// Symbol-table debugging entries, excluding the N_OPT marker stripped
 /// binaries keep. Yields (name, n_type).
-fn debug_stabs<'a>(macho: &'a MachO) -> impl Iterator<Item = (&'a str, u8)> + 'a {
-    macho
-        .symbols
-        .iter()
-        .flat_map(|syms| syms.iter().flatten())
-        .filter(|(_, n)| n.n_type & N_STAB != 0 && n.n_type != N_OPT)
-        .map(|(name, n)| (name, n.n_type))
+fn debug_stabs<'a>(macho: &MachO, slice: &'a [u8]) -> impl Iterator<Item = (&'a str, u8)> {
+    reader::symbols(macho, slice)
+        .into_iter()
+        .flat_map(|syms| syms.iter())
+        .filter(|s| s.n_type & N_STAB != 0 && s.n_type != N_OPT)
+        .map(|s| (s.name, s.n_type))
 }
 
 #[cfg(test)]
@@ -1166,9 +1119,9 @@ mod tests {
     #[test]
     fn stripped_binary_keeps_only_radr_stab() {
         let bin = macho_with_symtab(&[("radr://5614542", N_OPT), ("_objc_msgSend", 0x01)]);
-        let macho = MachO::parse(&bin, 0).unwrap();
-        assert!(!check_debug_symbols(&macho));
-        assert!(extract_stab_source_paths(&macho).is_empty());
+        let macho = reader::parse(&bin).unwrap();
+        assert!(!check_debug_symbols(&macho, &bin));
+        assert!(extract_stab_source_paths(&macho, &bin).is_empty());
     }
 
     #[test]
@@ -1183,9 +1136,9 @@ mod tests {
             (obj, N_OSO),
             ("_helper", 0x24), // N_FUN
         ]);
-        let macho = MachO::parse(&bin, 0).unwrap();
-        assert!(check_debug_symbols(&macho));
-        assert_eq!(extract_stab_source_paths(&macho), vec![src, obj]);
+        let macho = reader::parse(&bin).unwrap();
+        assert!(check_debug_symbols(&macho, &bin));
+        assert_eq!(extract_stab_source_paths(&macho, &bin), vec![src, obj]);
     }
 
     #[test]
@@ -1194,7 +1147,7 @@ mod tests {
             b"x\0/System/Library/CoreServices/SystemVersion.plist\0CFPropertyListCreateWithData\0";
         let bin = macho_with_text_section("__cstring", rt);
         assert!(links_compiler_rt_version_check(
-            &MachO::parse(&bin, 0).unwrap()
+            &reader::parse(&bin).unwrap()
         ));
         // One string alone (an app reading SystemVersion.plist itself) is not it.
         let bin = macho_with_text_section(
@@ -1202,7 +1155,7 @@ mod tests {
             b"/System/Library/CoreServices/SystemVersion.plist\0",
         );
         assert!(!links_compiler_rt_version_check(
-            &MachO::parse(&bin, 0).unwrap()
+            &reader::parse(&bin).unwrap()
         ));
     }
 
