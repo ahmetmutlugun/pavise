@@ -29,6 +29,13 @@ jobs:
       # fuzz/ is its own workspace without a committed lockfile; resolve with the
       # main lockfile so fuzzing tests the dependency versions pavise ships.
       - run: cp Cargo.lock fuzz/Cargo.lock
+      # From an empty corpus, 5 minutes rarely gets past the file header.
+      - name: Copy seeds
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          if [ -d fuzz/seeds/${{ matrix.target }} ]; then
+            cp fuzz/seeds/${{ matrix.target }}/* fuzz/corpus/${{ matrix.target }}/
+          fi
       - name: Run ${{ matrix.target }} for 5 minutes
         run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=300 -rss_limit_mb=4096
       - name: Upload crash artifacts

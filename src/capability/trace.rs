@@ -92,7 +92,7 @@ fn uses_in(macho: &MachO, slice: &[u8], table: &Table, map: Option<&LinkMap>) ->
         named(name).any(|s| addr >= s.addr && addr - s.addr < s.data.len() as u64)
     };
 
-    let imports = collect_imports(macho);
+    let imports = collect_imports(macho, slice);
     let mut out = Uses {
         all: imports.iter().filter_map(|i| table.import(i)).collect(),
         ..Uses::default()
@@ -140,7 +140,7 @@ fn uses_in(macho: &MachO, slice: &[u8], table: &Table, map: Option<&LinkMap>) ->
     }
     for sec in named("__objc_selrefs") {
         for i in 0..sec.data.len() as u64 / 8 {
-            let slot = sec.addr + 8 * i;
+            let slot = sec.addr.wrapping_add(8 * i);
             let hit = pointer(slot)
                 .and_then(|p| read_at(&secs, p))
                 .and_then(|d| cstr(d, 0))
@@ -159,7 +159,10 @@ fn uses_in(macho: &MachO, slice: &[u8], table: &Table, map: Option<&LinkMap>) ->
                 .and_then(|t| table.class_string(t));
             if let Some(hit) = hit {
                 out.all.insert(hit.clone());
-                targets.entry(sec.addr + at).or_default().push(hit);
+                targets
+                    .entry(sec.addr.wrapping_add(at))
+                    .or_default()
+                    .push(hit);
             }
             at += text.len() as u64 + 1;
         }
@@ -167,8 +170,10 @@ fn uses_in(macho: &MachO, slice: &[u8], table: &Table, map: Option<&LinkMap>) ->
     // An `@"…"` literal is a 32-byte record holding a pointer to its text.
     for sec in named("__cfstring") {
         for i in 0..sec.data.len() as u64 / 32 {
-            let record = sec.addr + 32 * i;
-            if let Some(hits) = pointer(record + 16).and_then(|p| targets.get(&p).cloned()) {
+            let record = sec.addr.wrapping_add(32 * i);
+            if let Some(hits) =
+                pointer(record.wrapping_add(16)).and_then(|p| targets.get(&p).cloned())
+            {
                 targets.entry(record).or_default().extend(hits);
             }
         }
@@ -283,7 +288,7 @@ fn sign_extend(value: u32, bits: u32) -> i64 {
 fn walk(addr: u64, code: &[u8], starts: &HashSet<u64>, mut on_ref: impl FnMut(u64, u64)) {
     let mut page = [None::<u64>; 32];
     for (i, word) in code.as_chunks::<4>().0.iter().enumerate() {
-        let pc = addr + 4 * i as u64;
+        let pc = addr.wrapping_add(4 * i as u64);
         let ins = u32::from_le_bytes(*word);
         if starts.contains(&pc) {
             page = [None; 32];

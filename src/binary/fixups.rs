@@ -13,6 +13,8 @@ use std::collections::HashMap;
 use goblin::mach::load_command::CommandVariant;
 use goblin::mach::MachO;
 
+use super::reader;
+
 /// Pointer formats (`DYLD_CHAINED_PTR_*` in `<mach-o/fixup-chains.h>`).
 const PTR_ARM64E: u16 = 1;
 const PTR_64: u16 = 2;
@@ -46,11 +48,11 @@ pub fn read(
     });
     let Some((off, size)) = chained else {
         let mut out = Fixups::default();
-        for i in macho.imports().ok()? {
-            if want_bind(i.name) {
-                out.binds.insert(i.address, i.name.to_string());
+        reader::binds(macho, data, |name, slot| {
+            if want_bind(name) {
+                out.binds.insert(slot, name.to_string());
             }
-        }
+        });
         return Some(out);
     };
     let blob = data.get(off..off.checked_add(size)?)?;

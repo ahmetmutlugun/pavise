@@ -11,7 +11,7 @@ Fast iOS IPA static security analyzer
 - **src/lib.rs**: Orchestrator; `scan_ipa()` entry point
 - **src/unpacker/**: ZIP extraction, binary location, hashing
 - **src/manifest/**: Info.plist, entitlements, privacy manifest, provisioning profile parsing
-- **src/binary/**: Mach-O parsing (goblin 0.8), symbols, `__ustring`/ObjC class names, arm64 call-site
+- **src/binary/**: Mach-O parsing (goblin 0.8, only through `reader.rs`, which bounds untrusted input), symbols, `__ustring`/ObjC class names, arm64 call-site
   attribution of risky imports to app code vs dependencies (`callsites.rs`)
 - **src/capability/**: `pavise lock`: what each SDK can do, traced through a link map (`src/lock_cmd.rs` is the CLI)
 - **src/patterns/**: Regex scanning (secrets, trackers, URLs, emails)
@@ -56,6 +56,8 @@ synthetic regression test here (`IpaBuilder`).
 4. **Rules**: Load YAML via serde_yaml; no RegexSet over Unicode patterns on binary text (see [perf notes](docs/deploy-railway.md#performance-pitfalls))
 5. **Memory**: `UnpackedArchive::read` inflates lazily; only plists/profiles/lockfiles + main binary stay in RAM
 6. **Plists**: parse untrusted plists with `plist_safe::parse`, never `plist::from_bytes`/`Value::from_reader` directly (nesting cap; deep input overflowed the stack)
+7. **Mach-O**: parse with `binary::reader`, never `Mach::parse`, `MachO::imports` or `MachO::symbols` (goblin trusts counts and
+   indexes in the file). Release builds must unwind on panic, so a parser bug fails one scan, not the server
 
 ## Agent Rules
 
