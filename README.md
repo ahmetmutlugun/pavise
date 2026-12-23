@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/cli-preview.svg" alt="Pavise CLI output and security report snapshot" width="100%">
+  <img src="docs/assets/cli-preview.svg" alt="Example scan: MyApp.ipa scores C, 65/100, with two high findings and one warning" width="100%">
 </p>
 
 ### Why Pavise
@@ -42,7 +42,7 @@
 
 <p align="center">
   <a href="docs/mobsf-comparison.md">
-    <img src="docs/assets/benchmark.svg" alt="Pavise vs MobSF speed benchmark: median 0.47s vs 12.1s (26x faster)" width="100%">
+    <img src="docs/assets/benchmark.svg" alt="Median scan time on 32 open-source apps: Pavise 0.47 s, MobSF 12.1 s, median 26× faster" width="100%">
   </a>
 </p>
 
