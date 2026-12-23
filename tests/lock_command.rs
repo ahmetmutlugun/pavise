@@ -5,7 +5,7 @@ mod common;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::{minimal_macho, IpaBuilder};
+use common::{macho_importing, IpaBuilder};
 
 fn lock(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_pavise"))
@@ -28,37 +28,6 @@ fn ipa(dir: &Path, name: &str, framework: Option<Vec<u8>>) -> String {
     }
     std::fs::copy(b.build().path(), dir.join(name)).unwrap();
     name.to_string()
-}
-
-/// arm64 Mach-O whose symbol table imports `symbols`.
-fn macho_importing(symbols: &[&str]) -> Vec<u8> {
-    let mut strings = vec![0u8];
-    let mut nlists = Vec::new();
-    for s in symbols {
-        nlists.extend((strings.len() as u32).to_le_bytes());
-        nlists.extend([0x01, 0, 0, 0]); // N_UNDF | N_EXT
-        nlists.extend(0u64.to_le_bytes());
-        strings.extend(s.as_bytes());
-        strings.push(0);
-    }
-    let mut b = minimal_macho();
-    b[16..20].copy_from_slice(&1u32.to_le_bytes()); // ncmds
-    b[20..24].copy_from_slice(&24u32.to_le_bytes()); // sizeofcmds
-    let symoff = 32 + 24u32;
-    let stroff = symoff + nlists.len() as u32;
-    for w in [
-        0x2, // LC_SYMTAB
-        24,
-        symoff,
-        symbols.len() as u32,
-        stroff,
-        strings.len() as u32,
-    ] {
-        b.extend(w.to_le_bytes());
-    }
-    b.extend(nlists);
-    b.extend(strings);
-    b
 }
 
 const CONTACTS: &str = "_OBJC_CLASS_$_CNContactStore";
@@ -90,7 +59,14 @@ fn an_update_that_can_do_more_fails_the_check_until_accepted() {
         shown.contains("AdKit") && shown.contains("CNContactStore"),
         "{shown}"
     );
-    // --check never writes.
+    let out = lock(dir.path(), &[&new, "--check", "--markdown", "result.md"]);
+    assert_eq!(out.status.code(), Some(1));
+    let md = std::fs::read_to_string(dir.path().join("result.md")).unwrap();
+    assert!(
+        md.contains("| `AdKit` | ") && md.contains("`CNContactStore`"),
+        "{md}"
+    );
+    // --check never changes the lockfile.
     let after = std::fs::read_to_string(dir.path().join("pavise.lock")).unwrap();
     assert_eq!(after, written);
 
@@ -114,6 +90,7 @@ fn problems_exit_with_2() {
     };
     fails(&[&app, "--check"], "pavise.lock not found");
     fails(&["missing.ipa"], "Error");
+    fails(&[&app, "--markdown", "x.md"], "--check");
     std::fs::write(dir.path().join("bad.map"), "not a map").unwrap();
     fails(&[&app, "--link-map", "bad.map"], "not a linker map");
     std::fs::write(dir.path().join("pavise.lock"), "junk").unwrap();

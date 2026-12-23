@@ -59,10 +59,31 @@ Checked with the release binary: six stripped apps with real SDKs match each SDK
 exactly (195 capabilities, none missed or extra). A Swift app built by Xcode (two Swift packages, a
 share extension, a vendor SDK) matches its source. All 33 corpus apps run, median 0.28 s.
 
+## GitHub Action
+
+```yaml
+permissions: { contents: read, pull-requests: write }
+steps:
+  # …checkout, then xcodebuild with LD_GENERATE_MAP_FILE=YES and -derivedDataPath build
+  - uses: ahmetmutlugun/pavise/.github/actions/pavise@<release>
+    with:
+      ipa-path: App.ipa
+      lockfile: pavise.lock
+      link-map: build/**/App-LinkMap-normal-arm64.txt  # one path or glob per line
+      version: <release>
+```
+
+- The job fails when an SDK can do more, whatever `fail-on` says. The table is in the job summary,
+  and one comment per lockfile is added to the pull request, then updated by later runs.
+- No comment if nothing was ever added, with `comment: false`, or on pull requests from forks
+  (read-only token: a warning instead). Never switch to `pull_request_target` to get around that.
+- Pin `version`: a release with a new capability table needs a new lockfile first.
+- `.github/actions/pavise/lock.sh` holds the logic; `tests/action_lock.rs` runs it against a local
+  stand-in for GitHub's API. The published Action is only tested after a release (`action-smoke.yml`).
+
 ## Not covered yet
 
-1. GitHub Action input and pull request comment.
-2. Hosts per SDK (the prototype showed they change more often, so report, don't fail).
-3. CocoaPods projects, link-time optimisation (`lto.o` hides modules), arm64e on a real app.
-4. Consistent names: an extension is `Share` with a link map and `Share.appex` without.
-5. Public SDK history, after the licence check.
+1. Hosts per SDK (the prototype showed they change more often, so report, don't fail).
+2. CocoaPods projects, link-time optimisation (`lto.o` hides modules), arm64e on a real app.
+3. Consistent names: an extension is `Share` with a link map and `Share.appex` without.
+4. Public SDK history, after the licence check.
