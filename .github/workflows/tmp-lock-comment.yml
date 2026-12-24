@@ -1,0 +1,49 @@
+name: TEMP lock comment
+on: pull_request
+permissions: { contents: read, pull-requests: write }
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    env:
+      LOCKFILE: demo/pavise.lock
+      LINK_MAPS: ""
+      COMMENT: "true"
+      TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ github.token }}
+      N: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build && echo "$PWD/target/debug" >> "$GITHUB_PATH"
+      - run: |
+          mkdir demo && cat > mk.py <<'P'
+          import struct, sys, zipfile
+          out, syms = sys.argv[1], sys.argv[2:]
+          s, n = b"\0", b""
+          for x in syms:
+              n += struct.pack("<IBBHQ", len(s), 1, 0, 0, 0); s += x.encode() + b"\0"
+          b = struct.pack("<8I", 0xFEEDFACF, 0x100000C, 0, 2, 1, 24, 0, 0)
+          b += struct.pack("<6I", 2, 24, 56, len(syms), 56 + len(n), len(s)) + n + s
+          p = '<plist version="1.0"><dict><key>CFBundleExecutable</key><string>%s</string></dict></plist>'
+          with zipfile.ZipFile(out, "w") as z:
+              z.writestr("Payload/Demo.app/Info.plist", p % "Demo")
+              z.writestr("Payload/Demo.app/Demo", b)
+              z.writestr("Payload/Demo.app/Frameworks/AdKit.framework/AdKit", b)
+          P
+          python3 mk.py old.ipa _dlsym
+          python3 mk.py new.ipa _dlsym '_OBJC_CLASS_$_CNContactStore'
+          pavise lock old.ipa --lockfile "$LOCKFILE"
+      - name: Nothing new, no comment
+        run: |
+          IPA=old.ipa bash .github/actions/pavise/lock.sh
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/issues/$N/comments" -q length)" = 0 ]
+      - name: New capability, one comment
+        run: |
+          IPA=new.ipa bash .github/actions/pavise/lock.sh
+          gh api "repos/$GITHUB_REPOSITORY/issues/$N/comments" | tee c1.json | jq -r '.[].body'
+          [ "$(jq length c1.json)" = 1 ] && grep -q CNContactStore c1.json
+      - name: Fixed again, same comment updated
+        run: |
+          IPA=old.ipa bash .github/actions/pavise/lock.sh
+          gh api "repos/$GITHUB_REPOSITORY/issues/$N/comments" | tee c2.json | jq -r '.[].body'
+          [ "$(jq '.[].id' c1.json)" = "$(jq '.[].id' c2.json)" ]
+          [ "$(jq '.[].body' c1.json)" != "$(jq '.[].body' c2.json)" ]
