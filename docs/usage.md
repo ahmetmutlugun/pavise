@@ -40,9 +40,8 @@ Scans iOS `.ipa` files only (max 2 GiB; `.apk` and other extensions exit with co
 
 ## Capability Lockfile (`pavise lock`)
 
-Records what each SDK in the app can do (contacts, location, loading code by name…) in
-`pavise.lock`, and fails when a new build can do more. Commit the file. How it works and what it
-can't see: [sdk-capabilities.md](sdk-capabilities.md).
+Records what each SDK in the app can do (contacts, location…) in `pavise.lock`, and fails when a new
+build can do more. Commit the file. How it works and its limits: [sdk-capabilities.md](sdk-capabilities.md).
 
 ```bash
 pavise lock App.ipa --link-map App-LinkMap-normal-arm64.txt            # write pavise.lock
@@ -50,10 +49,10 @@ pavise lock App.ipa --link-map … --check                               # compa
 pavise lock App.ipa --link-map … --accept AdKit                        # approve one SDK's changes
 ```
 
-- Set `LD_GENERATE_MAP_FILE=YES` in Xcode. The map is in DerivedData, under
-  `Build/Intermediates.noindex/<Project>.build/<Config>-iphoneos/<Target>.build/`. Without it, SDKs
-  linked into the app binary are listed under the app. Repeat `--link-map` for extensions.
+- Set `LD_GENERATE_MAP_FILE=YES` in Xcode; the map is in DerivedData, under `Build/Intermediates.noindex/`.
+  Without it, SDKs linked into the app are listed under the app. Repeat `--link-map` for extensions.
 - The IPA and maps must come from the same build. App Store-encrypted IPAs are rejected.
+- `--check --markdown FILE` also writes the result as Markdown.
 - Exit codes: `0` nothing new, `1` new capabilities, `2` error (including a missing lockfile).
 
 ## GitHub Action
@@ -71,7 +70,8 @@ Runs on Linux and macOS (`x86_64` and `arm64`). Writes a grade/severity table to
     version: latest        # release tag (e.g. v0.3.1) or latest
 ```
 
-**Outputs:** `score` (0–100), `grade` (A–F), `findings-count`, `report-path`.
+**Lockfile:** `lockfile` and `link-map` run `pavise lock --check`; see [setup](sdk-capabilities.md#github-action).
+**Outputs:** `score` (0–100), `grade` (A–F), `findings-count`, `report-path`, `new-capabilities`.
 Upload `steps.pavise.outputs.report-path` with `github/codeql-action/upload-sarif` for GitHub Code Scanning.
 
 ## Custom Rules

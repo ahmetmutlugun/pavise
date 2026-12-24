@@ -7,7 +7,7 @@ use clap::Args;
 use colored::Colorize;
 use pavise::capability::lock::{Change, Lock};
 use pavise::capability::table::Table;
-use pavise::capability::{collect, Snapshot};
+use pavise::capability::{collect, markdown, Snapshot};
 
 #[derive(Args, Debug)]
 pub struct LockArgs {
@@ -25,6 +25,11 @@ pub struct LockArgs {
     /// do something the lockfile doesn't list
     #[arg(long, conflicts_with = "accept")]
     check: bool,
+
+    /// With --check, also write the result as Markdown, for a pull request
+    /// comment or a job summary
+    #[arg(long, value_name = "FILE", requires = "check")]
+    markdown: Option<PathBuf>,
 
     /// Update the lockfile for this SDK only (repeatable)
     #[arg(long, value_name = "SDK")]
@@ -73,7 +78,7 @@ pub fn run(args: &LockArgs) -> Result<i32> {
         let mut lock = old.context("lockfile disappeared")?;
         lock.comparable(&snapshot, &table)?;
         if args.check {
-            return Ok(check(&lock, &snapshot, &table));
+            return check(args, &lock, &snapshot, &table);
         }
         for sdk in &args.accept {
             lock.accept(sdk, &snapshot)?;
@@ -114,9 +119,13 @@ fn write(args: &LockArgs, lock: &Lock) -> Result<()> {
     Ok(())
 }
 
-fn check(lock: &Lock, snapshot: &Snapshot, table: &Table) -> i32 {
+fn check(args: &LockArgs, lock: &Lock, snapshot: &Snapshot, table: &Table) -> Result<i32> {
     let changes = lock.compare(snapshot);
     print_changes(&changes, table);
+    if let Some(path) = &args.markdown {
+        let text = markdown::render(&changes, table, &args.lockfile.display().to_string());
+        std::fs::write(path, text).with_context(|| format!("Cannot write {}", path.display()))?;
+    }
     let grown: Vec<&str> = changes
         .iter()
         .filter(|c| !c.added.is_empty())
@@ -129,14 +138,14 @@ fn check(lock: &Lock, snapshot: &Snapshot, table: &Table) -> i32 {
             " (some can do less; run `pavise lock` to tidy the lockfile)"
         };
         println!("{} No new capabilities{note}", "✓".green());
-        return 0;
+        return Ok(0);
     }
     println!(
         "{} New capabilities. If you expect them, run `pavise lock` again with --accept {}",
         "✗".red(),
         grown.join(" --accept ")
     );
-    1
+    Ok(1)
 }
 
 fn print_changes(changes: &[Change], table: &Table) {

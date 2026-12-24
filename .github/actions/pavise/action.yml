@@ -17,6 +17,18 @@ inputs:
   fail-on:
     description: "Fail when a finding or secret at this severity or above exists: high, warning, info, or none"
     default: "high"
+  lockfile:
+    description: "Path to pavise.lock. When set, the job also fails if an SDK can do more than the file lists"
+    default: ""
+  link-map:
+    description: "Link maps of the app and its extensions, one path or glob per line (for lockfile)"
+    default: ""
+  comment:
+    description: "Comment on the pull request when an SDK can do more (for lockfile; needs pull-requests: write)"
+    default: "true"
+  github-token:
+    description: "Token used for the comment"
+    default: ${{ github.token }}
   version:
     description: "Pavise release tag (e.g. v0.1.0), or latest"
     default: "latest"
@@ -34,6 +46,9 @@ outputs:
   report-path:
     description: "Path to the generated report"
     value: ${{ steps.scan.outputs.report_path }}
+  new-capabilities:
+    description: "true when an SDK can do more than the lockfile lists, false when not (empty without lockfile)"
+    value: ${{ steps.lock.outputs.new_capabilities }}
 
 runs:
   using: "composite"
@@ -114,6 +129,19 @@ runs:
           done
         } >> "$GITHUB_STEP_SUMMARY"
 
+    # Reports only; the two steps after it fail the job, so neither result hides the other.
+    - name: Check the capability lockfile
+      id: lock
+      if: inputs.lockfile != ''
+      shell: bash
+      env:
+        IPA: ${{ inputs.ipa-path }}
+        LOCKFILE: ${{ inputs.lockfile }}
+        LINK_MAPS: ${{ inputs.link-map }}
+        COMMENT: ${{ inputs.comment }}
+        TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/lock.sh"
+
     - name: Enforce fail-on threshold
       shell: bash
       env:
@@ -133,3 +161,10 @@ runs:
           echo "::error::Pavise found ${n} finding(s) at or above '${FAIL_ON}'"
           exit 1
         fi
+
+    - name: Fail on new capabilities
+      if: ${{ !cancelled() && steps.lock.outputs.new_capabilities == 'true' }}
+      shell: bash
+      run: |
+        echo "::error::An SDK can do more than the lockfile lists. See the job summary."
+        exit 1

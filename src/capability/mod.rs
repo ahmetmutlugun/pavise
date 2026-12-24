@@ -2,6 +2,7 @@
 //! and the `pavise.lock` file that records it. See `docs/sdk-capabilities.md`.
 
 pub mod lock;
+pub mod markdown;
 pub mod table;
 pub mod trace;
 
