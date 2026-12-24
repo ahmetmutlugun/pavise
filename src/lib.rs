@@ -2,6 +2,7 @@
 
 pub mod baseline;
 pub mod binary;
+pub mod capability;
 pub mod manifest;
 pub mod network;
 pub mod patterns;

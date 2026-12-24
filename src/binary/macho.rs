@@ -658,7 +658,7 @@ fn arch_from_header(cputype: u32, cpusubtype: u32) -> (String, u8) {
     }
 }
 
-fn collect_imports(macho: &MachO, slice: &[u8]) -> Vec<String> {
+pub(crate) fn collect_imports(macho: &MachO, slice: &[u8]) -> Vec<String> {
     let mut imports: Vec<String> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
 

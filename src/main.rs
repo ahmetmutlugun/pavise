@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod lock_cmd;
+
 use anyhow::{Context, Result};
-use clap::{Parser, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
@@ -19,12 +21,17 @@ use pavise::{
     name = "pavise",
     version = pavise::types::ScannerInfo::version_string(),
     about = "Fast mobile app static security analysis",
-    long_about = "Pavise performs static security analysis on iOS IPA files.\nTargets sub-second scan times with comprehensive security coverage."
+    long_about = "Pavise performs static security analysis on iOS IPA files.\nTargets sub-second scan times with comprehensive security coverage.",
+    args_conflicts_with_subcommands = true,
+    subcommand_negates_reqs = true
 )]
 struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+
     /// Path to the IPA file to scan
-    #[arg(value_name = "FILE")]
-    file: PathBuf,
+    #[arg(value_name = "FILE", required = true)]
+    file: Option<PathBuf>,
 
     /// Write report to file
     #[arg(short, long, value_name = "FILE")]
@@ -77,6 +84,12 @@ struct Cli {
     /// Runs the full scan first, then displays the finding.
     #[arg(long, value_name = "ID")]
     explain: Option<String>,
+}
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Record what each SDK in the app can do, and fail when that grows
+    Lock(lock_cmd::LockArgs),
 }
 
 #[derive(ValueEnum, Clone, Debug)]
@@ -135,6 +148,17 @@ fn main() -> Result<()> {
     }
     let rules_dir = cli.rules.clone();
 
+    if let Some(Command::Lock(args)) = &cli.command {
+        match lock_cmd::run(args) {
+            Ok(code) => std::process::exit(code),
+            Err(e) => {
+                eprintln!("{} {:#}", "Error:".red().bold(), e);
+                std::process::exit(2);
+            }
+        }
+    }
+    let file = cli.file.clone().context("No IPA file given")?;
+
     let min_severity = Severity::from(cli.min_severity.clone());
 
     // Initialize the offline IP2Location handle before any scan runs. If the
@@ -153,21 +177,21 @@ fn main() -> Result<()> {
 
     // Validate the file exists and is within a sane size limit before scanning.
     const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024; // 2 GiB
-    match std::fs::metadata(&cli.file) {
+    match std::fs::metadata(&file) {
         Ok(meta) => {
             if !meta.is_file() {
-                eprintln!("{} '{}' is not a file", "Error:".red(), cli.file.display());
+                eprintln!("{} '{}' is not a file", "Error:".red(), file.display());
                 std::process::exit(2);
             }
             if meta.len() == 0 {
-                eprintln!("{} File is empty: {}", "Error:".red(), cli.file.display());
+                eprintln!("{} File is empty: {}", "Error:".red(), file.display());
                 std::process::exit(2);
             }
             if meta.len() > MAX_FILE_BYTES {
                 eprintln!(
                     "{} File exceeds maximum size of 2 GiB: {} ({} bytes)",
                     "Error:".red(),
-                    cli.file.display(),
+                    file.display(),
                     meta.len()
                 );
                 std::process::exit(2);
@@ -177,22 +201,21 @@ fn main() -> Result<()> {
             eprintln!(
                 "{} Cannot access '{}': {}",
                 "Error:".red(),
-                cli.file.display(),
+                file.display(),
                 e
             );
             std::process::exit(2);
         }
     }
 
-    let ext = cli
-        .file
+    let ext = file
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_lowercase();
 
     let mut report = match ext.as_str() {
-        "ipa" => match scan_ipa(&cli.file, &opts) {
+        "ipa" => match scan_ipa(&file, &opts) {
             Ok(r) => r,
             Err(e) => {
                 eprintln!("{} IPA scan failed: {:#}", "Error:".red(), e);

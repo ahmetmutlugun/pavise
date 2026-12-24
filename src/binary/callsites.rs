@@ -39,7 +39,7 @@ pub fn callers(data: &[u8], symbols: &[&str]) -> Option<Callers> {
 }
 
 /// Run `f` on the arm64 slice of a thin or fat Mach-O.
-fn with_arm64<T>(data: &[u8], f: impl FnOnce(&MachO, &[u8]) -> Option<T>) -> Option<T> {
+pub(crate) fn with_arm64<T>(data: &[u8], f: impl FnOnce(&MachO, &[u8]) -> Option<T>) -> Option<T> {
     let (macho, slice) = reader::arm64(data)?;
     f(&macho, slice)
 }
@@ -367,7 +367,7 @@ fn main_module(macho: &MachO, data: &[u8], functions: &[Function]) -> Option<Str
 /// Stub address → import name, for the wanted imports. Stub *i* of a
 /// `S_SYMBOL_STUBS` section is `indirect_symbols[reserved1 + i]`, each
 /// `reserved2` bytes long.
-fn stub_targets(macho: &MachO, data: &[u8], wanted: &[&str]) -> HashMap<u64, String> {
+pub(crate) fn stub_targets(macho: &MachO, data: &[u8], wanted: &[&str]) -> HashMap<u64, String> {
     let mut out = HashMap::new();
     let Some(symbols) = reader::symbols(macho, data) else {
         return out;

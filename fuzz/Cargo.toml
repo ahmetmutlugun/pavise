@@ -53,3 +53,10 @@ path = "fuzz_targets/entropy_scan.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "capability_trace"
+path = "fuzz_targets/capability_trace.rs"
+test = false
+doc = false
+bench = false
