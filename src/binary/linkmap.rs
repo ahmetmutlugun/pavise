@@ -30,15 +30,28 @@ pub struct Range {
     /// The linker keeps one copy of this code for everyone that needs it, so
     /// `owner` is only the library it was found in first.
     pub shared: bool,
+    /// Shared, and made by the compiler because `owner` uses it.
+    pub specialized: bool,
 }
+
+/// A section's segment, name, address and size.
+pub type Section = (String, String, u64, u64);
 
 #[derive(Debug, Default)]
 pub struct LinkMap {
     pub modules: Vec<String>,
-    /// Module that defines `_main`: the app target.
+    /// The target the binary was built from. It defines `_main`, except in
+    /// extensions, where it is the one linked from its own object files.
     pub main_module: Option<usize>,
-    /// Address and size of `__TEXT,__text`; identifies the binary.
-    pub text: (u64, u64),
+    /// File name of the linked binary.
+    pub binary: String,
+    /// Every section of the linked binary, sorted.
+    pub sections: Vec<Section>,
+    /// Link-time optimisation was used. It can move code of one module into
+    /// another's function, which the map then lists under that other module.
+    pub lto: bool,
+    /// Address and size of `__TEXT,__text`.
+    text: (u64, u64),
     /// Sorted by address, at most one per start address.
     ranges: Vec<Range>,
 }
@@ -56,6 +69,7 @@ impl LinkMap {
         let mut map = LinkMap::default();
         let mut owners: HashMap<u32, Owner> = HashMap::new();
         let mut index: HashMap<String, usize> = HashMap::new();
+        let mut target = None;
         let mut part = Part::Other;
         // Symbol names can hold any bytes, so split before decoding.
         for line in data.split(|&b| b == b'\n') {
@@ -69,6 +83,9 @@ impl LinkMap {
                     "Symbols:" => Part::Symbols,
                     h if h.ends_with(':') => Part::Other,
                     h => {
+                        if let Some(path) = h.strip_prefix("Path: ") {
+                            map.binary = path.rsplit('/').next().unwrap_or(path).to_string();
+                        }
                         if h.strip_prefix("Arch: ")
                             .is_some_and(|a| !a.starts_with("arm64"))
                         {
@@ -82,12 +99,17 @@ impl LinkMap {
             match part {
                 Part::Files => {
                     if let Some((id, path)) = file_entry(line) {
+                        // `/tmp/lto.o`, or `App_lto.o` from Xcode.
+                        map.lto |= path.ends_with("/lto.o") || path.ends_with("_lto.o");
                         let owner = match module_of(path) {
                             Origin::Module(name) => {
                                 let next = index.len();
                                 let i = *index.entry(name.clone()).or_insert(next);
                                 if i == next {
                                     map.modules.push(name);
+                                }
+                                if path.contains("/Objects-normal/") {
+                                    target.get_or_insert(i);
                                 }
                                 Owner::Module(i)
                             }
@@ -99,13 +121,17 @@ impl LinkMap {
                 }
                 Part::Sections => {
                     let mut f = line.split_whitespace();
-                    if let (Some(a), Some(s), Some("__TEXT"), Some("__text")) = (
+                    if let (Some(addr), Some(size), Some(segment), Some(name)) = (
                         f.next().and_then(hex),
                         f.next().and_then(hex),
                         f.next(),
                         f.next(),
                     ) {
-                        map.text = (a, s);
+                        if (segment, name) == ("__TEXT", "__text") {
+                            map.text = (addr, size);
+                        }
+                        map.sections
+                            .push((segment.to_string(), name.to_string(), addr, size));
                     }
                 }
                 Part::Symbols => {
@@ -122,7 +148,8 @@ impl LinkMap {
                         start,
                         end: start.saturating_add(size),
                         owner,
-                        shared: is_shared_name(name),
+                        shared: is_imported_type_helper(name) || is_specialization(name),
+                        specialized: is_specialization(name),
                     });
                 }
                 Part::Other => {}
@@ -131,6 +158,8 @@ impl LinkMap {
         if map.text.1 == 0 || map.ranges.is_empty() {
             bail!("not a linker map: no __text section or symbols");
         }
+        map.main_module = map.main_module.or(target);
+        map.sections.sort();
         map.merge_aliases();
         Ok(map)
     }
@@ -176,11 +205,27 @@ impl LinkMap {
     }
 }
 
+/// Generic code compiled for one type, such as `Array<CLLocationManager>.append`:
+/// every module that uses it has a copy. Marked `T`, optionally `t` and the
+/// numbers of dropped arguments, then `g` or `G` and 5 (the compiler pass).
+fn is_specialization(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("_$s") else {
+        return false;
+    };
+    rest.match_indices('T').any(|(i, _)| {
+        let mark = &rest[i + 1..];
+        let mark = mark.strip_prefix('t').map_or(mark, |m| {
+            m.trim_start_matches(|c: char| c.is_ascii_digit() || c == '_')
+        });
+        mark.starts_with("g5") || mark.starts_with("G5")
+    })
+}
+
 /// Swift emits helpers for imported ObjC/C types (`$sSo17CLLocationManagerCMa`,
 /// the type's metadata accessor) into every module that needs one; the linker
 /// keeps a single copy. An extension method (`$sSo17CLLocationManagerC5AdKitE…`)
 /// has a module name after the type and belongs to that module alone.
-fn is_shared_name(name: &str) -> bool {
+fn is_imported_type_helper(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("_$sSo") else {
         return false;
     };
@@ -284,6 +329,8 @@ mod tests {
     #[test]
     fn addresses_map_to_modules() {
         let m = LinkMap::parse(MAP.as_bytes()).unwrap();
+        assert_eq!(m.binary, "App");
+        assert_eq!(m.sections[0].1, "__objc_data");
         assert_eq!(m.text, (0x1000, 0x100));
         assert_eq!(m.main_module.map(|i| m.modules[i].as_str()), Some("App"));
         assert_eq!(name(&m, 0x1000), "App");
@@ -306,15 +353,55 @@ mod tests {
 
     #[test]
     fn extension_methods_are_not_shared() {
-        assert!(is_shared_name("_$sSo17CLLocationManagerCMa"));
-        assert!(!is_shared_name("_$sSo17CLLocationManagerC5AdKitE5startyyF"));
+        assert!(is_imported_type_helper("_$sSo17CLLocationManagerCMa"));
+        assert!(!is_imported_type_helper(
+            "_$sSo17CLLocationManagerC5AdKitE5startyyF"
+        ));
         for odd in [
             "_$sSo",
             "_$sSo99x",
             "_$sSo99999999999999999999999xC",
             "_main",
         ] {
-            assert!(!is_shared_name(odd));
+            assert!(!is_imported_type_helper(odd));
+        }
+    }
+
+    #[test]
+    fn specializations_are_shared() {
+        for name in [
+            "_$sSa6appendyyxnFSo17CLLocationManagerC_Tg5",
+            "_$ss22_ContiguousArrayBufferV5countAByxGSi_tcfCSo17CLLocationManagerC_Tt1g5",
+            "_$sSD17dictionaryLiteralSDyxq_Gx_q_td_tcfCSS_ypTt0g5Tf4g_n",
+            "_$s5AdKit4keepyyxlFSi_TG5TA",
+        ] {
+            assert!(is_specialization(name), "{name}");
+        }
+        for name in [
+            "_$s5AdKit5startyyF",
+            "_$s5AdKit3TagV",
+            "-[Tg5 start]",
+            "_$sT",
+            "_$sTt",
+        ] {
+            assert!(!is_specialization(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_target_is_known_without_a_main_function() {
+        // An extension starts in NSExtensionMain.
+        let map = MAP.replace("_main", "_$s3App5ShareC4loadyyF");
+        let m = LinkMap::parse(map.as_bytes()).unwrap();
+        assert_eq!(m.main_module.map(|i| m.modules[i].as_str()), Some("App"));
+    }
+
+    #[test]
+    fn link_time_optimisation_is_noticed() {
+        assert!(!LinkMap::parse(MAP.as_bytes()).unwrap().lto);
+        for path in ["/tmp/lto.o", "/b/arm64/App_lto.o"] {
+            let map = MAP.replace("# Sections:", &format!("[  5] {path}\n# Sections:"));
+            assert!(LinkMap::parse(map.as_bytes()).unwrap().lto);
         }
     }
 

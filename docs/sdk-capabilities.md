@@ -2,7 +2,8 @@
 
 `pavise.lock` records what each SDK in an app can do (contacts, motion, loading code by name…).
 CI fails when an update changes it. Google's Capslock does this for Go; a few searches found
-no iOS equivalent. Original prototype: `prototypes/sdk-capabilities/` (Python, needs Xcode tools).
+no iOS equivalent. The Python prototype in `prototypes/sdk-capabilities/` stays because it reads SDK
+archives before they are linked, which `pavise lock` can't; the survey below was made with it.
 
 **Verdict: viable.** Low noise, accurate attribution, real undocumented changes found.
 
@@ -51,13 +52,23 @@ such finding about a named SDK: test it at run time, contact the vendor, and che
   `src/capability/` (`trace.rs` references, `lock.rs` file and diff), `src/lock_cmd.rs` (CLI).
 - **Shared code:** the linker keeps one copy of Swift helpers such as `$sSo17CLLocationManagerCMa`
   and of folded functions, and the map names only the first library. What they use is credited to
-  their callers instead. Extension methods (`$sSo…C5AdKitE…`) are not shared.
+  their callers instead. Extension methods (`$sSo…C5AdKitE…`) are not shared. Generic code compiled
+  for one type (`…Tg5`, such as `Array<CLLocationManager>.append`) is shared too; before that was
+  handled, the SDK linked first got the capability and an identical one after it got none.
+- **Matching a link map** compares every section's address and size, then the file name.
 - Swift type descriptors (`…Mn`) are ignored: metadata mentions a type without using it.
 - References with no known module are listed as `(unattributed)`, never dropped.
 
 Checked with the release binary: six stripped apps with real SDKs match each SDK's own archive
 exactly (195 capabilities, none missed or extra). A Swift app built by Xcode (two Swift packages, a
 share extension, a vendor SDK) matches its source. All 33 corpus apps run, median 0.28 s.
+Small apps built with known contents also match (2026-12-23): CocoaPods as static libraries, static
+frameworks and dynamic frameworks (Xcode), thin LTO and arm64e (clang).
+
+**Full LTO** (`LLVM_LTO=YES`) moves code of source-built SDKs into other modules' functions, so it
+can be listed under the app. If the app already has the same capability, the SDK gaining it doesn't
+show. `pavise lock` prints a note; lock a build without LTO instead. Closed-source SDKs are normally
+machine code, which LTO leaves alone.
 
 ## GitHub Action
 
@@ -84,6 +95,5 @@ steps:
 ## Not covered yet
 
 1. Hosts per SDK (the prototype showed they change more often, so report, don't fail).
-2. CocoaPods projects, link-time optimisation (`lto.o` hides modules), arm64e on a real app.
-3. Consistent names: an extension is `Share` with a link map and `Share.appex` without.
-4. Public SDK history, after the licence check.
+2. CocoaPods, LTO and arm64e on a large real app (small ones are checked, see above).
+3. Public SDK history, after the licence check.

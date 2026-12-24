@@ -83,7 +83,7 @@ Exit codes: `0` clean · `1` high-severity findings · `2` scan or CLI error.
 ## GitHub Actions
 
 ```yaml
-- uses: ahmetmutlugun/pavise/.github/actions/pavise@v0.3.0
+- uses: ahmetmutlugun/pavise/.github/actions/pavise@v0.3.1
   with:
     ipa-path: build/App.ipa
     format: sarif          # sarif | json | html | pdf

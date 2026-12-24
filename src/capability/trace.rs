@@ -12,7 +12,7 @@ use goblin::mach::MachO;
 use super::table::{Hit, Table};
 use crate::binary::callsites::{stub_targets, with_arm64};
 use crate::binary::fixups::{self, cstr};
-use crate::binary::linkmap::{LinkMap, Owner, Range};
+use crate::binary::linkmap::{self, LinkMap, Owner};
 use crate::binary::macho::collect_imports;
 
 /// Capability uses of one binary.
@@ -26,13 +26,21 @@ pub struct Uses {
     pub unattributed: BTreeSet<Hit>,
 }
 
-/// Address and size of `__TEXT,__text` of the arm64 slice.
-pub fn text_range(data: &[u8]) -> Option<(u64, u64)> {
+/// Every section of the arm64 slice, sorted: tells which link map it is from.
+pub fn layout(data: &[u8]) -> Option<Vec<linkmap::Section>> {
     with_arm64(data, |m, _| {
-        sections(m)
-            .into_iter()
-            .find(|s| s.segment == "__TEXT" && s.name == "__text")
-            .map(|s| (s.addr, s.data.len() as u64))
+        let mut all: Vec<_> = m
+            .segments
+            .iter()
+            .filter_map(|seg| seg.sections().ok())
+            .flatten()
+            .filter_map(|(s, _)| {
+                let (segment, name) = (s.segname().ok()?, s.name().ok()?);
+                Some((segment.to_string(), name.to_string(), s.addr, s.size))
+            })
+            .collect();
+        all.sort();
+        Some(all)
     })
 }
 
@@ -218,14 +226,26 @@ fn uses_in(macho: &MachO, slice: &[u8], table: &Table, map: Option<&LinkMap>) ->
     if let Some(text) = named("__text").find(|s| s.segment == "__TEXT") {
         share_with_callers(text, map, &mut targets);
         let starts = map.functions().iter().map(|r| r.start).collect();
+        let mut called = HashSet::new();
         walk(text.addr, text.data, &starts, |pc, to| {
             let (Some(hits), Some(range)) = (targets.get(&to), map.at(pc)) else {
                 return;
             };
+            if range.start != to {
+                called.insert(to);
+            }
             if !range.shared {
                 credit(&mut out, range.owner, hits);
             }
         });
+        // Async code is called through a pointer, so its caller isn't seen. A
+        // module holding a specialization does use it: compiling its own code
+        // made that copy.
+        for f in map.functions().iter().filter(|f| f.specialized) {
+            if let Some(hits) = targets.get(&f.start).filter(|_| !called.contains(&f.start)) {
+                credit(&mut out, f.owner, hits);
+            }
+        }
     }
     let known: BTreeSet<&Hit> = out.by_module.values().flatten().chain(&toolchain).collect();
     out.unattributed = out
@@ -239,39 +259,47 @@ fn uses_in(macho: &MachO, slice: &[u8], table: &Table, map: Option<&LinkMap>) ->
 
 /// The linker keeps one copy of some functions for all modules, so what such
 /// a function uses counts for its callers: make its start address a target.
-/// Repeats while shared functions call each other.
+/// Shared functions call each other, so follow each use up to every caller.
 fn share_with_callers(text: &Section, map: &LinkMap, targets: &mut Targets) {
-    const MAX_DEPTH: usize = 8;
     let functions = map.functions();
     let starts: HashSet<u64> = functions.iter().map(|r| r.start).collect();
-    let shared: Vec<&Range> = functions.iter().filter(|r| r.shared).collect();
-    for _ in 0..MAX_DEPTH {
-        let mut found: Vec<(u64, Hit)> = Vec::new();
-        for f in &shared {
-            let Some(from) = f.start.checked_sub(text.addr).map(|a| a as usize) else {
-                continue;
-            };
-            let len = (f.end - f.start) as usize;
-            let Some(code) = text.data.get(from..from.saturating_add(len)) else {
-                continue;
-            };
-            walk(f.start, code, &starts, |_, to| {
-                if to != f.start {
-                    let hits = targets.get(&to).into_iter().flatten();
-                    found.extend(hits.map(|h| (f.start, h.clone())));
-                }
-            });
-        }
-        let mut changed = false;
-        for (start, hit) in found {
-            let hits = targets.entry(start).or_default();
-            if !hits.contains(&hit) {
-                hits.push(hit);
-                changed = true;
+    let shared: HashSet<u64> = functions
+        .iter()
+        .filter(|r| r.shared)
+        .map(|r| r.start)
+        .collect();
+    // Address → the shared functions that refer to it.
+    let mut callers: HashMap<u64, BTreeSet<u64>> = HashMap::new();
+    for f in functions.iter().filter(|r| r.shared) {
+        let Some(from) = f.start.checked_sub(text.addr).map(|a| a as usize) else {
+            continue;
+        };
+        let len = (f.end - f.start) as usize;
+        let Some(code) = text.data.get(from..from.saturating_add(len)) else {
+            continue;
+        };
+        walk(f.start, code, &starts, |_, to| {
+            if to != f.start && (targets.contains_key(&to) || shared.contains(&to)) {
+                callers.entry(to).or_default().insert(f.start);
             }
-        }
-        if !changed {
-            break;
+        });
+    }
+    let mut queue: Vec<u64> = callers.keys().copied().collect();
+    while let Some(used) = queue.pop() {
+        let (Some(hits), Some(by)) = (targets.get(&used).cloned(), callers.get(&used)) else {
+            continue;
+        };
+        for &caller in by {
+            let known = targets.entry(caller).or_default();
+            let before = known.len();
+            for hit in &hits {
+                if !known.contains(hit) {
+                    known.push(hit.clone());
+                }
+            }
+            if known.len() > before {
+                queue.push(caller);
+            }
         }
     }
 }
@@ -420,8 +448,9 @@ mod tests {
         let map = format!(
             "# Arch: arm64\n# Object files:\n[  0] linker synthesized\n[  1] /b/App.build/main.o\n\
              [  2] /b/AdKit.framework/AdKit(a.o)\n[  3] /b/libOther.a(o.o)\n# Sections:\n\
-             {t:#x}\t0x20\t__TEXT\t__text\n# Symbols:\n{t:#x}\t0x10\t[  1] _main\n\
+             {t:#x}\t0x20\t__TEXT\t__text\n{:#x}\t0x24\t__TEXT\t__stubs\n# Symbols:\n{t:#x}\t0x10\t[  1] _main\n\
              {:#x}\t0x8\t[  2] _$sSo8NSStringCMa\n{:#x}\t0x8\t[  3] _other\n",
+            t + 32,
             t + 16,
             t + 24
         );
@@ -450,11 +479,58 @@ mod tests {
         assert_eq!(left, ["_sysctl"]);
     }
 
+    /// One-instruction functions, all in AdKit but the app's `_main`: each
+    /// calls the next one, and the last calls `dlsym`.
+    fn call_chain(names: &[&str], main_calls: bool) -> Uses {
+        use crate::binary::callsites::tests_support::{branch, build_macho, NOP};
+        let (n, text_at) = (names.len() as u32, std::cell::Cell::new(0));
+        let code = |t: u32, stub: &dyn Fn(usize) -> u32| {
+            text_at.set(t);
+            let mut code: Vec<u32> = (0..n)
+                .map(|i| branch(0x1400_0000, t + 4 * i, t + 4 * i + 4))
+                .chain([branch(0x1400_0000, t + 4 * n, stub(0))])
+                .collect();
+            if !main_calls {
+                code[0] = NOP;
+            }
+            code
+        };
+        let data = build_macho(n + 1, code, &["_dlsym"], &[]);
+        let t = text_at.get();
+        let mut map = format!(
+            "# Object files:\n[  1] /b/App.build/main.o\n[  2] /b/libAdKit.a(a.o)\n\
+             # Sections:\n{t:#x}\t{:#x}\t__TEXT\t__text\n# Symbols:\n{t:#x}\t0x4\t[  1] _main\n",
+            4 * (n + 1)
+        );
+        for (i, name) in names.iter().enumerate() {
+            map += &format!("{:#x}\t0x4\t[  2] {name}\n", t + 4 * (i as u32 + 1));
+        }
+        let map = LinkMap::parse(map.as_bytes()).unwrap();
+        uses(&data, &Table::embedded().unwrap(), Some(&map)).unwrap()
+    }
+
+    #[test]
+    fn long_chains_of_shared_code_reach_the_caller() {
+        let u = call_chain(&["_$sSo8NSStringCMa"; 40], true);
+        assert_eq!(u.by_module.keys().collect::<Vec<_>>(), ["App"]);
+    }
+
+    #[test]
+    fn specialized_code_counts_for_its_callers_or_else_its_owner() {
+        let name = "_$sSa6appendyyxnFSo17CLLocationManagerC_Tg5";
+        let modules = |main_calls| {
+            let u = call_chain(&[name], main_calls);
+            u.by_module.into_keys().collect::<Vec<_>>()
+        };
+        assert_eq!(modules(true), ["App"]);
+        assert_eq!(modules(false), ["AdKit"]); // called through a pointer
+    }
+
     #[test]
     fn without_a_link_map_everything_is_listed_together() {
         let table = Table::embedded().unwrap();
         let (data, map) = app_with_shared_helper();
-        assert_eq!(text_range(&data), Some(map.text));
+        assert_eq!(layout(&data).unwrap(), map.sections);
         let u = uses(&data, &table, None).unwrap();
         assert_eq!(u.all.len(), 3);
         assert!(u.by_module.is_empty());
