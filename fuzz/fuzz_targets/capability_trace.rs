@@ -19,6 +19,6 @@ fuzz_target!(|data: &[u8]| {
         .unwrap_or(0);
     let (map, macho) = data.split_at(split);
     let map = LinkMap::parse(map).ok();
-    let _ = trace::text_range(macho);
+    let _ = trace::layout(macho);
     let _ = trace::uses(macho, &TABLE, map.as_ref());
 });

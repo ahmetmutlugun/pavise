@@ -149,6 +149,7 @@ mod tests {
                 .collect(),
             link_map: true,
             skipped: Vec::new(),
+            lto: Vec::new(),
         }
     }
 

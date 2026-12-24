@@ -34,6 +34,9 @@ pub struct Snapshot {
     pub link_map: bool,
     /// Embedded binaries without arm64 code, which were not read.
     pub skipped: Vec<String>,
+    /// Binaries built with link-time optimisation: code of one SDK may be
+    /// listed under another.
+    pub lto: Vec<String>,
 }
 
 /// Read what every module of the app at `ipa_path` can do. Each link map is
@@ -53,6 +56,8 @@ pub fn collect(ipa_path: &Path, link_maps: &[PathBuf], table: &Table) -> Result<
         .chain(unpacked.framework_binary_paths.iter().map(String::as_str))
         .collect();
 
+    let names: BTreeSet<&str> = paths.iter().map(|p| file_name(p)).collect();
+
     let budget = ByteBudget::new(MAX_IN_FLIGHT_BYTES);
     let read: Vec<(&str, Option<usize>, Option<Uses>)> = paths
         .par_iter()
@@ -68,8 +73,12 @@ pub fn collect(ipa_path: &Path, link_maps: &[PathBuf], table: &Table) -> Result<
             if is_encrypted(&data) {
                 bail!("{path} is encrypted by the App Store; use the IPA exported from your own build");
             }
-            let text = trace::text_range(&data);
-            let map = maps.iter().position(|m| Some(m.text) == text);
+            let layout = trace::layout(&data);
+            // Small binaries can have the same sections; their names differ.
+            let map = maps.iter().position(|m| {
+                layout.as_ref() == Some(&m.sections)
+                    && (m.binary == file_name(path) || !names.contains(m.binary.as_str()))
+            });
             Ok((path, map, trace::uses(&data, table, map.map(|i| &maps[i]))))
         })
         .collect::<Result<_>>()?;
@@ -87,6 +96,7 @@ pub fn collect(ipa_path: &Path, link_maps: &[PathBuf], table: &Table) -> Result<
         modules: Modules::new(),
         link_map: false,
         skipped: Vec::new(),
+        lto: Vec::new(),
     };
     for (path, map, uses) in read {
         let Some(uses) = uses else {
@@ -101,6 +111,9 @@ pub fn collect(ipa_path: &Path, link_maps: &[PathBuf], table: &Table) -> Result<
             continue;
         };
         out.link_map |= path == main;
+        if map.lto {
+            out.lto.push(module_name(path));
+        }
         // The app's own code goes by the binary's name, not the Xcode target's.
         let own = map.main_module.map(|i| map.modules[i].as_str());
         for (module, hits) in &uses.by_module {
@@ -127,6 +140,10 @@ impl Snapshot {
                 .insert(hit.api.clone());
         }
     }
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
 }
 
 /// `…/AdKit.framework/AdKit` → `AdKit`, `…/Share.appex/Share` → `Share.appex`.
@@ -163,5 +180,74 @@ mod tests {
         ] {
             assert_eq!(module_name(path), name);
         }
+    }
+
+    /// Two extensions whose sections have the same addresses and sizes.
+    #[test]
+    fn a_link_map_is_only_used_for_its_own_binary() {
+        use crate::binary::callsites::tests_support::{branch, build_macho};
+        use std::io::Write;
+
+        let text_at = std::cell::Cell::new(0);
+        let binary = |import: &str| {
+            let code = |t: u32, stub: &dyn Fn(usize) -> u32| {
+                text_at.set(t);
+                vec![branch(0x1400_0000, t, stub(0))]
+            };
+            build_macho(1, code, &[import], &[])
+        };
+        let files = [
+            ("App", binary("_sysctl")),
+            ("PlugIns/One.appex/One", binary("_dlsym")),
+            ("PlugIns/Two.appex/Two", binary("_getifaddrs")),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let ipa = dir.path().join("app.ipa");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&ipa).unwrap());
+        let mut add = |path: &str, data: &[u8]| {
+            let options = zip::write::SimpleFileOptions::default();
+            zip.start_file(format!("Payload/App.app/{path}"), options)
+                .unwrap();
+            zip.write_all(data).unwrap();
+        };
+        for (path, data) in &files {
+            add(path, data);
+            let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let plist = format!(
+                "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key>\
+                 <string>{name}</string></dict></plist>"
+            );
+            add(
+                format!("{dir}/Info.plist").trim_start_matches('/'),
+                plist.as_bytes(),
+            );
+        }
+        zip.finish().unwrap();
+
+        let t = text_at.get();
+        let map = |name: &str, text_len: u32| {
+            let path = dir.path().join(format!("{name}-{text_len}.map"));
+            let text = format!(
+                "# Path: /b/{name}.appex/{name}\n# Object files:\n\
+                 [  1] /b/{name}Target.build/Objects-normal/arm64/x.o\n# Sections:\n\
+                 {t:#x}\t{text_len:#x}\t__TEXT\t__text\n{:#x}\t0xc\t__TEXT\t__stubs\n\
+                 # Symbols:\n{t:#x}\t0x4\t[  1] _start\n",
+                t + 4
+            );
+            std::fs::write(&path, text).unwrap();
+            path
+        };
+        let table = Table::embedded().unwrap();
+        for maps in [vec![map("Two", 4)], vec![map("Two", 4), map("One", 4)]] {
+            let s = collect(&ipa, &maps, &table).unwrap();
+            // An extension has the same name with and without a link map.
+            let names: Vec<_> = s.modules.keys().collect();
+            assert_eq!(names, ["App", "One.appex", "Two.appex"]);
+            let apis: Vec<_> = s.modules["Two.appex"].values().flatten().collect();
+            assert_eq!(apis, ["_getifaddrs"]);
+        }
+        // Another build's map, and two maps of one binary.
+        assert!(collect(&ipa, &[map("Two", 8)], &table).is_err());
+        assert!(collect(&ipa, &[map("Two", 4), map("Two", 4)], &table).is_err());
     }
 }

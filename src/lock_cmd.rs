@@ -60,6 +60,15 @@ pub fn run(args: &LockArgs) -> Result<i32> {
         );
     }
 
+    for binary in &snapshot.lto {
+        eprintln!(
+            "{} {binary} was built with link-time optimisation, which mixes code of different \
+             modules. What an SDK built from source can do may be listed under another name; \
+             use a build without LTO to tell them apart",
+            "Note:".yellow()
+        );
+    }
+
     if args.check || !args.accept.is_empty() {
         let mut lock = old.context("lockfile disappeared")?;
         lock.comparable(&snapshot, &table)?;
